@@ -1,4 +1,12 @@
-import type { AppNotification, ChatThread, Comment, Message, Post, User } from '@/entities';
+import type {
+  AppNotification,
+  AuthSession,
+  ChatThread,
+  Comment,
+  Message,
+  Post,
+  User,
+} from '@/entities';
 
 /**
  * 데이터 계약.
@@ -18,6 +26,55 @@ export interface NewPostDraft {
   body: string;
   hashtags: string[];
   locationTag: string | null;
+}
+
+/** 로그인 화면이 보내는 자격 증명 */
+export interface Credentials {
+  /** 숫자만 — 화면에서 하이픈을 떼고 넘긴다 */
+  phone: string;
+  password: string;
+}
+
+/** 인증번호 발송 결과 */
+export interface SmsChallenge {
+  /** 이 시각까지 유효하다 (epoch ms) — 타이머는 이 값으로 그린다 */
+  expiresAt: number;
+  /**
+   * 더미 구현만 돌려주는 인증번호.
+   *
+   * 실제 서버는 절대 내려보내지 않는다. 포트폴리오 앱에 실제 SMS 발송이 없어
+   * 화면이 "데모용 인증번호" 를 안내할 수 있도록 두었다.
+   */
+  devCode: string | null;
+}
+
+/** 회원가입 3단계를 모두 지나고 한 번에 보내는 값 */
+export interface SignUpDraft {
+  phone: string;
+  email: string;
+  password: string;
+  handle: string;
+  displayName: string;
+  /** 선택 약관 — 필수 약관은 동의 없이 여기까지 올 수 없다 */
+  agreedMarketing: boolean;
+}
+
+export interface AuthRepository {
+  login(credentials: Credentials): Promise<AuthSession>;
+  /** 만료된 액세스 토큰을 재발급 — 리프레시 토큰이 죽었으면 거절한다 */
+  refresh(refreshToken: string): Promise<AuthSession>;
+  logout(): Promise<void>;
+  /** 인증번호 발송 — 가입·계정 찾기가 함께 쓴다 */
+  requestSmsCode(phone: string): Promise<SmsChallenge>;
+  /** 틀리거나 만료되면 거절한다 */
+  verifySmsCode(phone: string, code: string): Promise<void>;
+  signUp(draft: SignUpDraft): Promise<AuthSession>;
+  /** 쓸 수 있는 아이디면 true */
+  isHandleAvailable(handle: string): Promise<boolean>;
+  /** 번호로 가입된 아이디 — 없으면 null */
+  findHandle(phone: string): Promise<string | null>;
+  /** 인증을 통과한 번호의 비밀번호를 바꾼다 */
+  resetPassword(phone: string, password: string): Promise<void>;
 }
 
 export interface FeedRepository {
@@ -80,6 +137,7 @@ export interface SearchRepository {
 
 /** 앱이 쓰는 저장소 묶음 — 이 한 덩어리를 통째로 갈아끼운다 */
 export interface Repositories {
+  auth: AuthRepository;
   feed: FeedRepository;
   users: UserRepository;
   notifications: NotificationRepository;

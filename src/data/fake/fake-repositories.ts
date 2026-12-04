@@ -1,5 +1,6 @@
-import type { AppNotification, Comment, Message, Post, User } from '@/entities';
+import type { AppNotification, AuthSession, Comment, Message, Post, User } from '@/entities';
 import type {
+  AuthRepository,
   ChatRepository,
   FeedRepository,
   NotificationRepository,
@@ -7,8 +8,124 @@ import type {
   SearchRepository,
   UserRepository,
 } from '../repositories';
-import { db, delay, replaceById, syncUserEverywhere } from './db';
-import { trendingTags } from './dummy-data';
+import { allUsers, db, delay, replaceById, syncUserEverywhere } from './db';
+import { DEMO_SMS_CODE, trendingTags } from './dummy-data';
+
+/** 인증번호 유효 시간 — 화면 타이머도 이 값에서 나온다 */
+const SMS_TTL_MS = 3 * 60 * 1000;
+/** 액세스 토큰 유효 시간. 짧게 잡아 두어야 재발급 경로가 실제로 돌아간다. */
+const ACCESS_TTL_MS = 30 * 60 * 1000;
+
+/** 발급 일련번호 — 같은 밀리초에 두 번 발급해도 토큰이 겹치지 않게 */
+let tokenSeq = 0;
+
+function issueSession(userId: string): AuthSession {
+  tokenSeq += 1;
+  const refreshToken = `rt_${userId}_${tokenSeq}`;
+  db.refreshTokens.set(refreshToken, userId);
+  return {
+    accessToken: `at_${userId}_${tokenSeq}`,
+    refreshToken,
+    expiresAt: Date.now() + ACCESS_TTL_MS,
+    userId,
+  };
+}
+
+const auth: AuthRepository = {
+  async login({ phone, password }) {
+    const account = db.accounts.find((a) => a.phone === phone);
+    // 번호가 없는 경우와 비밀번호가 틀린 경우를 구분해서 알리지 않는다 —
+    // 어느 번호가 가입되어 있는지 알려 주는 셈이 된다.
+    if (!account || account.password !== password) {
+      throw new Error('번호 또는 비밀번호가 올바르지 않습니다');
+    }
+    return delay(issueSession(account.userId));
+  },
+
+  async refresh(refreshToken) {
+    const userId = db.refreshTokens.get(refreshToken);
+    if (!userId) throw new Error('다시 로그인해 주세요');
+    // 한 번 쓴 리프레시 토큰은 버린다 (rotation)
+    db.refreshTokens.delete(refreshToken);
+    return delay(issueSession(userId));
+  },
+
+  async logout() {
+    db.refreshTokens.clear();
+    db.smsCodes.clear();
+    return delay(undefined);
+  },
+
+  async requestSmsCode(phone) {
+    const expiresAt = Date.now() + SMS_TTL_MS;
+    db.smsCodes.set(phone, { code: DEMO_SMS_CODE, expiresAt });
+    return delay({ expiresAt, devCode: DEMO_SMS_CODE });
+  },
+
+  async verifySmsCode(phone, code) {
+    const issued = db.smsCodes.get(phone);
+    if (!issued) throw new Error('인증번호를 먼저 요청해 주세요');
+    if (issued.expiresAt < Date.now()) {
+      db.smsCodes.delete(phone);
+      throw new Error('인증번호가 만료되었습니다. 다시 받아 주세요');
+    }
+    if (issued.code !== code) throw new Error('인증번호가 일치하지 않습니다');
+    return delay(undefined);
+  },
+
+  async signUp(draft) {
+    if (db.accounts.some((a) => a.phone === draft.phone)) {
+      throw new Error('이미 가입된 번호입니다');
+    }
+    if (allUsers().some((u) => u.handle === draft.handle)) {
+      throw new Error('이미 사용 중인 아이디입니다');
+    }
+
+    const userId = `u_${Date.now()}`;
+    db.accounts = [
+      ...db.accounts,
+      { userId, phone: draft.phone, email: draft.email, password: draft.password },
+    ];
+
+    // 가입한 사람이 곧 "나" 가 된다 — 더미 서버에 로그인 개념이 하나뿐이라서다
+    const user: User = {
+      id: userId,
+      handle: draft.handle,
+      displayName: draft.displayName,
+      bio: '',
+      avatarUrl: null,
+      followerCount: 0,
+      followingCount: 0,
+      postCount: 0,
+      isFollowing: false,
+      isMe: true,
+    };
+    // db.users 에는 넣지 않는다 — 나는 db.me 에만 산다는 규칙을 깨면 목록에 내가 두 번 뜬다
+    db.me = user;
+    db.smsCodes.delete(draft.phone);
+
+    return delay(issueSession(userId));
+  },
+
+  async isHandleAvailable(handle) {
+    const taken = allUsers().some((u) => u.handle === handle.trim().toLowerCase());
+    return delay(!taken);
+  },
+
+  async findHandle(phone) {
+    const account = db.accounts.find((a) => a.phone === phone);
+    if (!account) return delay(null);
+    return delay(allUsers().find((u) => u.id === account.userId)?.handle ?? null);
+  },
+
+  async resetPassword(phone, password) {
+    const account = db.accounts.find((a) => a.phone === phone);
+    if (!account) throw new Error('가입되지 않은 번호입니다');
+    db.accounts = db.accounts.map((a) => (a.phone === phone ? { ...a, password } : a));
+    db.smsCodes.delete(phone);
+    return delay(undefined);
+  },
+};
 
 /** 최신순 정렬 — 피드·탐색이 공유한다 */
 const byNewest = (a: Post, b: Post) => b.createdAt - a.createdAt;
@@ -261,6 +378,7 @@ const search: SearchRepository = {
 
 /** 더미 구현 묶음 */
 export const fakeRepositories: Repositories = {
+  auth,
   feed,
   users,
   notifications,

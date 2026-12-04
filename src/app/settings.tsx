@@ -1,4 +1,5 @@
-import { ScrollView, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { useLogout } from '@/features/auth/use-auth';
 import { type SettingsToggleKey, useSettings } from '@/features/settings/settings-store';
 import { useThemeColor } from '@/shared/lib/use-theme-color';
 import { AppBar, Screen } from '@/shared/ui';
@@ -24,8 +25,18 @@ const SECTIONS: {
 
 export default function SettingsScreen() {
   const settings = useSettings();
+  const logout = useLogout();
   const brand = useThemeColor('brand');
   const border = useThemeColor('border');
+
+  // 잘못 눌러 로그아웃되면 다시 로그인해야 들어온다 — 한 번 더 묻는다.
+  // 세션이 비워지면 AuthGate 가 로그인 화면으로 보내므로 여기서 이동시키지 않는다.
+  const confirmLogout = () => {
+    Alert.alert('로그아웃', '정말 로그아웃하시겠어요?', [
+      { text: '취소', style: 'cancel' },
+      { text: '로그아웃', style: 'destructive', onPress: () => logout.mutate() },
+    ]);
+  };
 
   return (
     <Screen edges={['top', 'bottom']}>
@@ -68,6 +79,22 @@ export default function SettingsScreen() {
             })}
           </View>
         ))}
+
+        <Text className="px-screen pb-1 pt-5 text-xs font-bold uppercase text-content-hint">
+          계정
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="로그아웃"
+          accessibilityState={{ busy: logout.isPending }}
+          disabled={logout.isPending}
+          onPress={confirmLogout}
+          className="border-b border-border px-screen py-3.5"
+        >
+          <Text className="text-[15px] font-semibold text-like">
+            {logout.isPending ? '로그아웃 중…' : '로그아웃'}
+          </Text>
+        </Pressable>
 
         <Text className="px-screen py-8 text-center text-xs text-content-disabled">
           Loop · v 1.0.0{'\n'}더미 데이터로 동작하는 포트폴리오 앱입니다

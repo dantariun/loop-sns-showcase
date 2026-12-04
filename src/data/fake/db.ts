@@ -1,4 +1,5 @@
 import type { AppNotification, ChatThread, Comment, Message, Post, User } from '@/entities';
+import type { Account } from './dummy-data';
 import * as seed from './dummy-data';
 
 /**
@@ -19,6 +20,12 @@ interface Db {
   notifications: AppNotification[];
   threads: ChatThread[];
   messages: Map<string, Message[]>;
+  /** 가입된 계정 — 로그인·가입·비밀번호 재설정이 읽고 쓴다 */
+  accounts: Account[];
+  /** 발송된 인증번호: 번호 -> { code, 만료 시각 } */
+  smsCodes: Map<string, { code: string; expiresAt: number }>;
+  /** 살아 있는 리프레시 토큰: 토큰 -> 주인. 로그아웃하면 비운다 */
+  refreshTokens: Map<string, string>;
 }
 
 function initialDb(): Db {
@@ -30,6 +37,9 @@ function initialDb(): Db {
     notifications: seed.notifications.map((n) => ({ ...n })),
     threads: seed.threads.map((t) => ({ ...t })),
     messages: new Map(seed.threads.map((t) => [t.id, seed.messagesFor(t.id)])),
+    accounts: seed.accounts.map((a) => ({ ...a })),
+    smsCodes: new Map(),
+    refreshTokens: new Map(),
   };
 }
 
@@ -51,6 +61,16 @@ export const LATENCY_MS = process.env.NODE_ENV === 'test' ? 0 : 220;
 export function delay<T>(value: T, ms: number = LATENCY_MS): Promise<T> {
   if (ms <= 0) return Promise.resolve(value);
   return new Promise((resolve) => setTimeout(() => resolve(value), ms));
+}
+
+/**
+ * 나를 포함한 전체 사용자.
+ *
+ * `db.users` 에 나는 들어 있지 않다 — 시드가 `me` 를 따로 들고 있다.
+ * 아이디 중복처럼 "모든 사용자" 를 봐야 하는 자리에서 이 함수를 쓴다.
+ */
+export function allUsers(): User[] {
+  return [db.me, ...db.users];
 }
 
 /** 목록 안의 한 항목만 교체한 새 배열 — 불변 갱신 */

@@ -6,6 +6,7 @@ import { Pressable, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { repositories } from '@/data';
 import { qk } from '@/data/query-keys';
+import { useAuth } from '@/features/auth/auth-store';
 import { LoopMark } from '@/features/splash/loop-mark';
 import { Screen } from '@/shared/ui';
 
@@ -19,8 +20,9 @@ SplashScreen.preventAutoHideAsync().catch(() => {
 /**
  * 첫 진입 화면.
  *
- * 홈에 필요한 데이터를 미리 받아 두고 탭으로 넘긴다. 더미 저장소는 즉시 응답하지만
- * 실제 API 가 붙어도 기다리는 자리는 여기 그대로다.
+ * 저장된 세션을 복구한 뒤 갈 곳을 정한다 — 로그인되어 있으면 탭, 아니면 로그인.
+ * 홈 데이터는 복구 결과가 나온 다음에만 미리 받는다. 비로그인 상태에서
+ * 피드를 당겨 두면 보여줄 데 없는 데이터를 받는 셈이다.
  */
 export default function SplashRoute() {
   const router = useRouter();
@@ -31,9 +33,16 @@ export default function SplashRoute() {
   // 탭·당겨서 준비 완료 중 먼저 온 쪽 한 번만 넘어간다
   const handOff = useCallback(() => {
     if (handedOff.current) return;
+
+    // 복구 결과를 그 순간의 스토어에서 읽는다 — 렌더 시점의 값을 닫아 두면
+    // 복구가 늦게 끝났을 때 한 박자 전 상태로 보낸다
+    const { status } = useAuth.getState();
+    // 복구가 끝나기 전에는 갈 곳을 모른다 — 화면을 눌러도 넘기지 않는다
+    if (status === 'restoring') return;
+
     handedOff.current = true;
     SplashScreen.hideAsync().catch(() => {});
-    router.replace('/(tabs)');
+    router.replace(status === 'authenticated' ? '/(tabs)' : '/auth/login');
   }, [router]);
 
   useEffect(() => {
@@ -42,11 +51,16 @@ export default function SplashRoute() {
     const warmUp = async () => {
       const startedAt = Date.now();
 
+      // 키체인에 남은 세션을 읽고, 만료되었으면 재발급까지 여기서 끝낸다
+      await useAuth.getState().restore();
+
       // 홈이 첫 프레임에 바로 그려지도록 피드를 미리 채운다
-      await queryClient.prefetchQuery({
-        queryKey: qk.posts.feed(),
-        queryFn: () => repositories.feed.feed(),
-      });
+      if (useAuth.getState().status === 'authenticated') {
+        await queryClient.prefetchQuery({
+          queryKey: qk.posts.feed(),
+          queryFn: () => repositories.feed.feed(),
+        });
+      }
 
       const elapsed = Date.now() - startedAt;
       if (elapsed < MIN_HOLD_MS) {

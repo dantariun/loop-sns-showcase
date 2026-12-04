@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AuthGate } from '@/features/auth/auth-gate';
 import { createQueryClient } from '@/shared/lib/query-client';
 
 /**
@@ -22,12 +23,15 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
           <StatusBar style="auto" />
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="index" />
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="chat" options={{ presentation: 'card' }} />
-            <Stack.Screen name="write" options={{ presentation: 'modal' }} />
-          </Stack>
+          <AuthGate>
+            <Stack screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="index" />
+              <Stack.Screen name="auth" />
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="chat" options={{ presentation: 'card' }} />
+              <Stack.Screen name="write" options={{ presentation: 'modal' }} />
+            </Stack>
+          </AuthGate>
         </QueryClientProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

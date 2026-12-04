@@ -1,7 +1,8 @@
 import { db, resetDb } from './db';
+import { DEMO_PASSWORD, DEMO_PHONE, DEMO_SMS_CODE } from './dummy-data';
 import { fakeRepositories } from './fake-repositories';
 
-const { feed, users, chat, notifications, search } = fakeRepositories;
+const { auth, feed, users, chat, notifications, search } = fakeRepositories;
 
 // 저장소는 모듈 전역 상태다 — 케이스마다 시드로 되돌려 서로 간섭하지 않게 한다
 beforeEach(resetDb);
@@ -229,5 +230,121 @@ describe('createPost', () => {
     const comments = await feed.comments(created.id);
 
     expect(comments.map((c) => c.body)).toEqual(['축하해요']);
+  });
+});
+
+describe('AuthRepository', () => {
+  it('데모 계정으로 로그인하면 세션이 나온다', async () => {
+    const session = await auth.login({ phone: DEMO_PHONE, password: DEMO_PASSWORD });
+
+    expect(session.userId).toBe(db.me.id);
+    expect(session.expiresAt).toBeGreaterThan(Date.now());
+  });
+
+  it('비밀번호가 틀리면 어느 쪽이 틀렸는지 알려 주지 않는다', async () => {
+    // 가입되지 않은 번호와 같은 메시지여야 한다 — 번호 존재 여부가 새 나가면 안 된다
+    const wrongPassword = auth.login({ phone: DEMO_PHONE, password: 'nope1234' });
+    const unknownPhone = auth.login({ phone: '01099998888', password: DEMO_PASSWORD });
+
+    await expect(wrongPassword).rejects.toThrow('번호 또는 비밀번호가 올바르지 않습니다');
+    await expect(unknownPhone).rejects.toThrow('번호 또는 비밀번호가 올바르지 않습니다');
+  });
+
+  it('리프레시 토큰은 한 번만 쓸 수 있다', async () => {
+    const session = await auth.login({ phone: DEMO_PHONE, password: DEMO_PASSWORD });
+    const next = await auth.refresh(session.refreshToken);
+
+    expect(next.accessToken).not.toBe(session.accessToken);
+    await expect(auth.refresh(session.refreshToken)).rejects.toThrow('다시 로그인해 주세요');
+  });
+
+  it('로그아웃하면 리프레시 토큰이 죽는다', async () => {
+    const session = await auth.login({ phone: DEMO_PHONE, password: DEMO_PASSWORD });
+    await auth.logout();
+
+    await expect(auth.refresh(session.refreshToken)).rejects.toThrow('다시 로그인해 주세요');
+  });
+
+  it('인증번호를 받지 않고 검증하면 거절한다', async () => {
+    await expect(auth.verifySmsCode('01055556666', DEMO_SMS_CODE)).rejects.toThrow(
+      '인증번호를 먼저 요청해 주세요',
+    );
+  });
+
+  it('발송한 인증번호만 통과시킨다', async () => {
+    const phone = '01055556666';
+    const challenge = await auth.requestSmsCode(phone);
+
+    expect(challenge.devCode).toBe(DEMO_SMS_CODE);
+    await expect(auth.verifySmsCode(phone, '000000')).rejects.toThrow(
+      '인증번호가 일치하지 않습니다',
+    );
+    await expect(auth.verifySmsCode(phone, DEMO_SMS_CODE)).resolves.toBeUndefined();
+  });
+
+  it('만료된 인증번호는 거절하고 버린다', async () => {
+    const phone = '01055556666';
+    await auth.requestSmsCode(phone);
+    // 만료 시각을 과거로 돌려 시간이 지난 상황을 만든다
+    db.smsCodes.set(phone, { code: DEMO_SMS_CODE, expiresAt: Date.now() - 1 });
+
+    await expect(auth.verifySmsCode(phone, DEMO_SMS_CODE)).rejects.toThrow(
+      '인증번호가 만료되었습니다. 다시 받아 주세요',
+    );
+    expect(db.smsCodes.has(phone)).toBe(false);
+  });
+
+  it('가입하면 그 계정이 나가 된다', async () => {
+    const session = await auth.signUp({
+      phone: '01077778888',
+      email: 'new@loop.app',
+      password: 'loop5678',
+      handle: 'new_comer',
+      displayName: '새사람',
+      agreedMarketing: false,
+    });
+
+    const me = await users.me();
+    expect(me.id).toBe(session.userId);
+    expect(me.handle).toBe('new_comer');
+    expect(me.isMe).toBe(true);
+    // 새 계정이니 아무것도 없는 상태로 시작한다
+    expect(me.postCount).toBe(0);
+    expect(me.followerCount).toBe(0);
+  });
+
+  it('이미 쓰는 번호나 아이디로는 가입할 수 없다', async () => {
+    const base = {
+      email: '',
+      password: 'loop5678',
+      displayName: '중복',
+      agreedMarketing: false,
+    };
+
+    await expect(auth.signUp({ ...base, phone: DEMO_PHONE, handle: 'brand_new' })).rejects.toThrow(
+      '이미 가입된 번호입니다',
+    );
+    await expect(
+      auth.signUp({ ...base, phone: '01077778888', handle: db.me.handle }),
+    ).rejects.toThrow('이미 사용 중인 아이디입니다');
+  });
+
+  it('쓰이고 있는 아이디는 사용 불가로 답한다', async () => {
+    await expect(auth.isHandleAvailable(db.me.handle)).resolves.toBe(false);
+    await expect(auth.isHandleAvailable('nobody_uses_this')).resolves.toBe(true);
+  });
+
+  it('가입된 번호로만 아이디를 찾는다', async () => {
+    await expect(auth.findHandle(DEMO_PHONE)).resolves.toBe(db.me.handle);
+    await expect(auth.findHandle('01099998888')).resolves.toBeNull();
+  });
+
+  it('비밀번호를 바꾸면 이전 비밀번호로는 로그인되지 않는다', async () => {
+    await auth.resetPassword(DEMO_PHONE, 'loop9999');
+
+    await expect(auth.login({ phone: DEMO_PHONE, password: DEMO_PASSWORD })).rejects.toThrow();
+    await expect(auth.login({ phone: DEMO_PHONE, password: 'loop9999' })).resolves.toMatchObject({
+      userId: db.me.id,
+    });
   });
 });

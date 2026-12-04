@@ -495,3 +495,28 @@ export const places: string[] = [
   '부산 전포동',
   '경주 황리단길',
 ];
+
+/**
+ * 데모 계정.
+ *
+ * 로그인 화면에 그대로 안내한다 — 포트폴리오 앱을 처음 켠 사람이
+ * 가입 흐름을 지나지 않고도 안을 볼 수 있어야 한다.
+ */
+export const DEMO_PHONE = '01012345678';
+export const DEMO_PASSWORD = 'loop1234';
+
+/** 더미 단계의 고정 인증번호. 실제 SMS 발송이 없으니 난수를 만들 이유가 없다. */
+export const DEMO_SMS_CODE = '123456';
+
+/** 가입된 계정 — 사용자 프로필(User)과 로그인 정보를 분리해서 들고 있다 */
+export interface Account {
+  userId: string;
+  /** 숫자만 */
+  phone: string;
+  email: string;
+  password: string;
+}
+
+export const accounts: Account[] = [
+  { userId: me.id, phone: DEMO_PHONE, email: 'me@loop.app', password: DEMO_PASSWORD },
+];

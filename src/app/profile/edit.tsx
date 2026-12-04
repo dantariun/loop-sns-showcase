@@ -7,13 +7,12 @@ import {
   Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useMe, useUpdateMe } from '@/features/profile/use-users';
 import { cn } from '@/shared/lib/cn';
 import { useThemeColor } from '@/shared/lib/use-theme-color';
-import { AppBar, Avatar, LoadingState, Screen } from '@/shared/ui';
+import { AppBar, Avatar, LoadingState, Screen, TextField } from '@/shared/ui';
 
 const MAX_NAME = 20;
 const MAX_HANDLE = 20;
@@ -116,7 +115,7 @@ export default function ProfileEditScreen() {
             </Text>
           </View>
 
-          <Field
+          <TextField
             label="이름"
             value={value.displayName}
             onChangeText={(t) => patch({ displayName: t.slice(0, MAX_NAME) })}
@@ -125,7 +124,7 @@ export default function ProfileEditScreen() {
             error={nameError}
           />
 
-          <Field
+          <TextField
             label="아이디"
             value={value.handle}
             onChangeText={(t) => patch({ handle: t.slice(0, MAX_HANDLE).toLowerCase() })}
@@ -136,7 +135,7 @@ export default function ProfileEditScreen() {
             error={handleError}
           />
 
-          <Field
+          <TextField
             label="소개"
             value={value.bio}
             onChangeText={(t) => patch({ bio: t.slice(0, MAX_BIO) })}
@@ -154,59 +153,5 @@ export default function ProfileEditScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>
-  );
-}
-
-interface FieldProps {
-  label: string;
-  value: string;
-  onChangeText: (text: string) => void;
-  placeholder: string;
-  counter: string;
-  prefix?: string;
-  multiline?: boolean;
-  autoCapitalize?: 'none' | 'sentences';
-  error?: string | null;
-}
-
-function Field({
-  label,
-  value,
-  onChangeText,
-  placeholder,
-  counter,
-  prefix,
-  multiline = false,
-  autoCapitalize = 'sentences',
-  error = null,
-}: FieldProps) {
-  const hintColor = useThemeColor('content-hint');
-
-  return (
-    <View className="border-b border-border px-screen py-3">
-      <Text className="text-xs font-bold uppercase text-content-hint">{label}</Text>
-
-      <View className="flex-row items-start">
-        {prefix ? <Text className="pt-2 text-[15px] text-content-hint">{prefix}</Text> : null}
-        <TextInput
-          value={value}
-          onChangeText={onChangeText}
-          placeholder={placeholder}
-          placeholderTextColor={hintColor}
-          multiline={multiline}
-          autoCapitalize={autoCapitalize}
-          autoCorrect={false}
-          className={cn(
-            'flex-1 pt-1.5 text-[15px] leading-[22px] text-content',
-            multiline && 'min-h-20',
-          )}
-        />
-      </View>
-
-      <View className="flex-row items-center justify-between pt-1">
-        <Text className="text-[11px] font-medium text-like">{error ?? ''}</Text>
-        <Text className="text-[11px] text-content-disabled">{counter}</Text>
-      </View>
-    </View>
   );
 }

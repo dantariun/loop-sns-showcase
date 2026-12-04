@@ -5,6 +5,11 @@
  * 계층 구조라 `qk.posts.all` 하나로 그 아래를 통째로 무효화할 수 있다.
  */
 export const qk = {
+  auth: {
+    all: ['auth'] as const,
+    /** 아이디 사용 가능 여부 — 아이디별로 따로 캐시한다 */
+    handle: (handle: string) => [...qk.auth.all, 'handle', handle] as const,
+  },
   posts: {
     all: ['posts'] as const,
     feed: () => [...qk.posts.all, 'feed'] as const,
