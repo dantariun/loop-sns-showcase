@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { Bookmark, Heart, MessageCircle } from 'lucide-react-native';
+import { Bookmark, Heart, MessageCircle, MoreHorizontal } from 'lucide-react-native';
 import { memo, useState } from 'react';
 import {
   Dimensions,
@@ -16,6 +16,7 @@ import type { Post } from '@/entities';
 import { relativeTime } from '@/shared/lib/relative-time';
 import { useThemeColor } from '@/shared/lib/use-theme-color';
 import { Avatar, MediaBox, MediaDots } from '@/shared/ui';
+import { PostMenu } from './post-menu';
 import { useToggleBookmark, useToggleLike } from './use-feed';
 
 interface PostCardProps {
@@ -26,6 +27,7 @@ interface PostCardProps {
 export const PostCard = memo(function PostCard({ post }: PostCardProps) {
   const router = useRouter();
   const [page, setPage] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const toggleLike = useToggleLike();
   const toggleBookmark = useToggleBookmark();
@@ -49,19 +51,33 @@ export const PostCard = memo(function PostCard({ post }: PostCardProps) {
   return (
     <View className="border-b border-border pb-3">
       {/* 작성자 */}
-      <Pressable
-        className="flex-row items-center gap-3 px-screen py-3"
-        onPress={() => router.push(`/profile/${post.author.id}`)}
-      >
-        <Avatar seed={post.author.id} name={post.author.displayName} size="sm" />
-        <View className="flex-1">
-          <Text className="text-sm font-semibold text-content">{post.author.displayName}</Text>
-          <Text className="text-xs text-content-hint">
-            @{post.author.handle}
-            {post.locationTag ? ` · ${post.locationTag}` : ''}
-          </Text>
-        </View>
-      </Pressable>
+      <View className="flex-row items-center px-screen py-3">
+        <Pressable
+          className="flex-1 flex-row items-center gap-3"
+          onPress={() => router.push(`/profile/${post.author.id}`)}
+        >
+          <Avatar seed={post.author.id} name={post.author.displayName} size="sm" />
+          <View className="flex-1">
+            <Text className="text-sm font-semibold text-content">{post.author.displayName}</Text>
+            <Text className="text-xs text-content-hint">
+              @{post.author.handle}
+              {post.locationTag ? ` · ${post.locationTag}` : ''}
+            </Text>
+          </View>
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="게시물 메뉴"
+          hitSlop={8}
+          onPress={() => setMenuOpen(true)}
+          className="pl-2"
+        >
+          <MoreHorizontal size={22} color={iconColor} />
+        </Pressable>
+      </View>
+
+      <PostMenu post={post} visible={menuOpen} onClose={() => setMenuOpen(false)} />
 
       {/* 미디어 */}
       {post.mediaUrls.length > 0 ? (
@@ -126,9 +142,11 @@ export const PostCard = memo(function PostCard({ post }: PostCardProps) {
       {/* 본문 */}
       <View className="gap-1 px-screen pt-2">
         {post.likeCount > 0 ? (
-          <Text className="text-sm font-semibold text-content">
-            좋아요 {post.likeCount.toLocaleString('ko-KR')}개
-          </Text>
+          <Pressable onPress={() => router.push(`/post/likers?postId=${post.id}`)}>
+            <Text className="text-sm font-semibold text-content">
+              좋아요 {post.likeCount.toLocaleString('ko-KR')}개
+            </Text>
+          </Pressable>
         ) : null}
 
         <Text className="text-[15px] leading-[22px] text-content">

@@ -47,10 +47,72 @@ function countLines(path) {
   return n;
 }
 
-/** `it(` / `test(` 로 시작하는 줄을 테스트 한 건으로 센다 */
+/**
+ * 테스트 건수를 센다 — `jest` 가 보고하는 수와 맞아야 한다.
+ *
+ * `it(` / `test(` 한 줄은 한 건이지만, `it.each([...])` 는 표의 행만큼 늘어난다.
+ * 선언 수만 세면 README 가 실제보다 적게 말한다.
+ */
 function countTestCases(path) {
   const text = readFileSync(path, 'utf8');
-  return (text.match(/^\s*(?:it|test)\(/gm) ?? []).length;
+  let count = 0;
+
+  for (const match of text.matchAll(/^\s*(?:it|test)(\.each)?\(/gm)) {
+    count += match[1] ? countEachRows(text, match.index + match[0].length - 1) : 1;
+  }
+
+  return count;
+}
+
+/**
+ * `it.each(` 의 여는 괄호 위치에서 시작해 배열 리터럴의 **최상위 원소 수**를 센다.
+ * 인자가 배열 리터럴이 아니면(변수 등) 셀 수 없으므로 1건으로 둔다.
+ */
+function countEachRows(text, parenIndex) {
+  const open = text.indexOf('[', parenIndex);
+  if (open === -1 || text.slice(parenIndex + 1, open).trim() !== '') return 1;
+
+  let depth = 0;
+  let rows = 0;
+  let sawValue = false;
+
+  for (let i = open; i < text.length; i += 1) {
+    const ch = text[i];
+
+    // 문자열 안의 괄호는 구조가 아니다 — 통째로 건너뛴다
+    if (ch === "'" || ch === '"' || ch === '`') {
+      i = skipString(text, i);
+      if (depth === 1) sawValue = true;
+      continue;
+    }
+
+    if (depth === 1) {
+      if (ch === ',') {
+        rows += 1;
+        sawValue = false;
+        continue;
+      }
+      if (!/\s/.test(ch) && ch !== ']') sawValue = true;
+    }
+
+    if (ch === '[' || ch === '(' || ch === '{') depth += 1;
+    else if (ch === ']' || ch === ')' || ch === '}') {
+      depth -= 1;
+      if (depth === 0) return rows + (sawValue ? 1 : 0); // 마지막 원소(trailing comma 면 0)
+    }
+  }
+
+  return 1;
+}
+
+/** 여는 따옴표 위치에서 시작해 닫는 따옴표의 인덱스를 돌려준다 */
+function skipString(text, start) {
+  const quote = text[start];
+  for (let i = start + 1; i < text.length; i += 1) {
+    if (text[i] === '\\') i += 1;
+    else if (text[i] === quote) return i;
+  }
+  return text.length;
 }
 
 function computeStats() {

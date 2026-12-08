@@ -12,11 +12,14 @@ export const qk = {
   },
   posts: {
     all: ['posts'] as const,
-    feed: () => [...qk.posts.all, 'feed'] as const,
+    /** 피드는 갈래마다 따로 캐시한다 — 탭을 오갈 때 목록이 섞이지 않게 */
+    feed: (scope: string) => [...qk.posts.all, 'feed', scope] as const,
     detail: (id: string) => [...qk.posts.all, 'detail', id] as const,
     byUser: (userId: string) => [...qk.posts.all, 'by-user', userId] as const,
     bookmarks: () => [...qk.posts.all, 'bookmarks'] as const,
     comments: (postId: string) => [...qk.posts.all, 'comments', postId] as const,
+    replies: (commentId: string) => [...qk.posts.all, 'replies', commentId] as const,
+    likers: (postId: string) => [...qk.posts.all, 'likers', postId] as const,
   },
   users: {
     all: ['users'] as const,

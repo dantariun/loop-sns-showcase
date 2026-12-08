@@ -287,36 +287,132 @@ export const posts: Post[] = [
   }),
 ];
 
+/**
+ * 무한 스크롤용 과거 게시물.
+ *
+ * 손으로 쓴 게시물만으로는 한 페이지에 다 들어가 다음 페이지 요청 자체가 일어나지 않는다.
+ * 본문·태그·작성자를 돌려 쓰되 시각만 하루씩 과거로 밀어, 커서 페이징이 실제로 도는지
+ * 화면에서 확인할 수 있게 한다.
+ */
+const FILLER: { body: string; hashtags: string[]; place: string | null }[] = [
+  { body: '아침 공기가 달라졌다. 이제 진짜 겨울.', hashtags: ['일상'], place: null },
+  { body: '동네 책방에서 산 시집. 천천히 읽는 중.', hashtags: ['독서', '책방'], place: '망원동' },
+  { body: '점심 산책길. 이 골목이 제일 좋다.', hashtags: ['산책', '점심'], place: '서촌' },
+  { body: '오래된 필름 한 롤을 이제야 현상했다.', hashtags: ['필름', '사진'], place: null },
+  {
+    body: '주말에 다녀온 전시. 생각보다 오래 머물렀다.',
+    hashtags: ['전시', '주말'],
+    place: '한남동',
+  },
+  { body: '집에서 내린 커피가 제일 맛있는 날이 있다.', hashtags: ['커피', '홈카페'], place: null },
+  { body: '야근하고 나오니 눈이 왔다.', hashtags: ['퇴근길', '겨울'], place: '을지로' },
+  { body: '새 운동화 신고 첫 러닝. 발이 가볍다.', hashtags: ['러닝'], place: '여의도' },
+  { body: '창가 자리 명당. 두 시간 순삭.', hashtags: ['카페투어'], place: '연남동' },
+  { body: '오늘의 기록. 별일 없었지만 좋았다.', hashtags: ['일상', '기록'], place: null },
+  { body: '화분 하나 더 들였다. 이번엔 꼭 살리기.', hashtags: ['식물'], place: null },
+  { body: '해 질 무렵 강변. 자전거 타기 좋은 날씨.', hashtags: ['한강', '자전거'], place: '뚝섬' },
+  { body: '오랜만에 본가. 밥이 다르다.', hashtags: ['주말'], place: null },
+  { body: '새벽에 쓴 글은 아침에 다시 읽어야 한다.', hashtags: ['기록'], place: null },
+  { body: '골목 끝 작은 식당. 또 가고 싶다.', hashtags: ['맛집'], place: '해방촌' },
+  { body: '빨래 널기 좋은 날. 이런 게 행복.', hashtags: ['일상'], place: null },
+  { body: '지난달 여행 사진 정리 중.', hashtags: ['여행', '사진'], place: null },
+  { body: '밤 산책. 조용해서 좋다.', hashtags: ['산책', '밤'], place: null },
+];
+
+/** 작성자를 돌려 쓴다 — 팔로잉/추천 탭 양쪽에 고르게 쌓이도록 */
+const fillerPosts: Post[] = FILLER.map((f, i) =>
+  mkPost({
+    id: `f${i + 1}`,
+    author: users[i % users.length],
+    body: f.body,
+    // 두 개 중 하나는 글만 — 미디어 없는 카드도 목록에 섞이게 한다
+    mediaUrls: i % 2 === 0 ? [`m_f${i + 1}_1`] : [],
+    hashtags: f.hashtags,
+    locationTag: f.place,
+    likeCount: 12 + ((i * 37) % 300),
+    commentCount: (i * 5) % 24,
+    liked: i % 7 === 0,
+    bookmarked: i % 11 === 0,
+    // 손으로 쓴 게시물(최대 6일 전)보다 뒤로 — 목록 순서가 뒤섞이지 않게
+    createdAt: ago((7 + i) * DAY),
+  }),
+);
+
+posts.push(...fillerPosts);
+
+/** 댓글 본문 풀 — 게시물마다 여기서 몇 개를 골라 쓴다 */
+const COMMENT_POOL: { userId: string; body: string }[] = [
+  { userId: 'u1', body: '우와 색감 미쳤다 😍' },
+  { userId: 'u5', body: '여기 어디예요? 저장해둘래요' },
+  { userId: 'u3', body: '역시 이 시간대가 최고죠' },
+  { userId: 'u7', body: '사진만 봐도 공기가 느껴지는데요' },
+  { userId: 'u8', body: '다음엔 같이 가요 꼭!' },
+  { userId: 'u2', body: '보정값 좀 공유해주세요 🙏' },
+  { userId: 'u4', body: '이 구도 참고하겠습니다' },
+  { userId: 'u6', body: '오늘 하루가 괜히 기분 좋아졌어요' },
+  { userId: 'u1', body: '저도 어제 같은 곳 다녀왔어요 ㅋㅋ' },
+  { userId: 'u5', body: '진짜 잘 찍으시네요...' },
+];
+
+/**
+ * 게시물 아이디에서 뽑은 고정 시드.
+ *
+ * 난수를 쓰면 같은 게시물이 열 때마다 다른 댓글을 갖는다. 시드를 아이디에서
+ * 계산하면 게시물마다 다르면서도 늘 같은 결과가 나온다.
+ */
+function seedOf(key: string): number {
+  let acc = 7;
+  for (let i = 0; i < key.length; i += 1) acc = (acc * 31 + key.charCodeAt(i)) % 9973;
+  return acc;
+}
+
+/**
+ * 게시물의 시드 댓글.
+ *
+ * 게시물의 `commentCount` 는 이 목록에서 계산한다 — 손으로 적어 둔 숫자를 쓰면
+ * "댓글 41개" 라고 적힌 글을 열었을 때 세 개만 나온다.
+ */
 export function commentsFor(postId: string): Comment[] {
-  return [
-    {
-      id: `${postId}_c1`,
+  const seed = seedOf(postId);
+  const count = 3 + (seed % 5); // 3~7개
+
+  const top: Comment[] = Array.from({ length: count }, (_, i) => {
+    const pick = COMMENT_POOL[(seed + i * 3) % COMMENT_POOL.length];
+    return {
+      id: `${postId}_c${i + 1}`,
       postId,
-      author: user('u1'),
-      body: '우와 색감 미쳤다 😍',
-      likeCount: 4,
-      liked: false,
-      createdAt: ago(30 * MIN),
-    },
-    {
-      id: `${postId}_c2`,
-      postId,
-      author: user('u5'),
-      body: '여기 어디예요? 저장해둘래요',
-      likeCount: 1,
-      liked: false,
-      createdAt: ago(HOUR),
-    },
-    {
-      id: `${postId}_c3`,
-      postId,
-      author: user('u3'),
-      body: '역시 이 시간대가 최고죠',
-      likeCount: 2,
-      liked: true,
-      createdAt: ago(2 * HOUR),
-    },
-  ];
+      author: user(pick.userId),
+      body: pick.body,
+      likeCount: (seed + i * 11) % 9,
+      liked: (seed + i) % 6 === 0,
+      parentId: null,
+      // 첫 댓글에만 답글을 달아 둔다
+      replyCount: i === 0 ? 1 : 0,
+      edited: false,
+      createdAt: ago((20 + i * 37) * MIN),
+    };
+  });
+
+  // 스레드가 실제로 그려지는지 보려면 시드에 답글이 하나는 있어야 한다
+  const reply: Comment = {
+    id: `${postId}_c1_r1`,
+    postId,
+    author: user('u7'),
+    body: '저도 그 생각 했어요 ㅋㅋ',
+    likeCount: 0,
+    liked: false,
+    parentId: `${postId}_c1`,
+    replyCount: 0,
+    edited: false,
+    createdAt: ago(15 * MIN),
+  };
+
+  return [...top, reply];
+}
+
+// 시드 댓글 수를 게시물에 반영한다 — 목록과 숫자가 어긋나지 않게
+for (const post of posts) {
+  post.commentCount = commentsFor(post.id).length;
 }
 
 export const notifications: AppNotification[] = [

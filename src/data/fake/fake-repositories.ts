@@ -2,8 +2,10 @@ import type { AppNotification, AuthSession, Comment, Message, Post, User } from 
 import type {
   AuthRepository,
   ChatRepository,
+  FeedParams,
   FeedRepository,
   NotificationRepository,
+  Page,
   Repositories,
   SearchRepository,
   UserRepository,
@@ -136,9 +138,68 @@ function requirePost(id: string): Post {
   return post;
 }
 
+/** 댓글 id 일련번호 — 같은 밀리초에 두 건을 달아도 겹치지 않게 */
+let commentSeq = 0;
+
+/** 한 페이지 기본 크기 — 화면 하나를 조금 넘기는 정도 */
+const PAGE_SIZE = 6;
+
+/**
+ * 커서 한 칸 잘라내기.
+ *
+ * 커서는 "마지막으로 보낸 항목의 id" 다. 그 다음 칸부터 limit 개를 보낸다 —
+ * 그 사이 앞쪽에 글이 끼어들어도 이미 본 글이 다시 오지 않는다.
+ */
+function paginate<T extends { id: string }>(
+  list: T[],
+  cursor: string | null,
+  limit: number,
+): Page<T> {
+  const start = cursor ? list.findIndex((item) => item.id === cursor) + 1 : 0;
+  // 커서가 가리키던 항목이 사라졌으면(삭제·숨김) 처음부터 — 조용히 빈 목록을 주는 것보다 낫다
+  const from = cursor && start === 0 ? 0 : start;
+  const items = list.slice(from, from + limit);
+  const last = items.at(-1);
+  const hasMore = last ? list.indexOf(last) < list.length - 1 : false;
+  return { items, nextCursor: hasMore && last ? last.id : null };
+}
+
+/** 피드에 보일 게시물 — 숨긴 것은 빠진다 */
+function visiblePosts(): Post[] {
+  return db.posts.filter((p) => !db.hiddenPostIds.has(p.id)).sort(byNewest);
+}
+
+/** 한 게시물의 댓글 전체 (답글 포함) */
+function commentsOf(postId: string): Comment[] {
+  return db.comments.get(postId) ?? [];
+}
+
+/** 댓글 id 로 그 댓글과 속한 게시물을 함께 찾는다 */
+function findComment(commentId: string): { postId: string; comment: Comment } {
+  for (const [postId, list] of db.comments) {
+    const comment = list.find((c) => c.id === commentId);
+    if (comment) return { postId, comment };
+  }
+  throw new Error(`댓글 없음: ${commentId}`);
+}
+
+/** 게시물의 댓글 수를 실제 목록에서 다시 센다 — 답글까지 포함 */
+function syncCommentCount(postId: string): void {
+  const post = db.posts.find((p) => p.id === postId);
+  if (!post) return;
+  db.posts = replaceById(db.posts, { ...post, commentCount: commentsOf(postId).length });
+}
+
 const feed: FeedRepository = {
-  async feed() {
-    return delay([...db.posts].sort(byNewest));
+  async feed({ scope, cursor = null, limit = PAGE_SIZE }: FeedParams) {
+    const all = visiblePosts();
+    // 팔로잉은 내가 보기로 한 사람들(+나), 추천은 아직 팔로우하지 않은 사람들
+    const scoped = all.filter((p) =>
+      scope === 'following'
+        ? p.author.isMe || p.author.isFollowing
+        : !p.author.isMe && !p.author.isFollowing,
+    );
+    return delay(paginate(scoped, cursor, limit));
   },
 
   async post(id) {
@@ -146,7 +207,12 @@ const feed: FeedRepository = {
   },
 
   async comments(postId) {
-    return delay(db.comments.get(postId) ?? []);
+    return delay(commentsOf(postId).filter((c) => c.parentId === null));
+  },
+
+  async replies(commentId) {
+    const { postId } = findComment(commentId);
+    return delay(commentsOf(postId).filter((c) => c.parentId === commentId));
   },
 
   async toggleLike(postId) {
@@ -167,22 +233,89 @@ const feed: FeedRepository = {
     return delay(next);
   },
 
-  async addComment(postId, body) {
+  async addComment(postId, body, parentId = null) {
+    // 답글의 답글은 받지 않는다 — 스레드가 두 단 이상 깊어지면 목록이 읽히지 않는다
+    if (parentId) {
+      const { comment: parent } = findComment(parentId);
+      if (parent.parentId) throw new Error('답글에는 답글을 달 수 없습니다');
+    }
+
+    commentSeq += 1;
     const comment: Comment = {
-      id: `${postId}_c_${Date.now()}`,
+      id: `${postId}_c_${commentSeq}`,
       postId,
       author: db.me,
       body,
       likeCount: 0,
       liked: false,
+      parentId,
+      replyCount: 0,
+      edited: false,
       createdAt: Date.now(),
     };
-    db.comments.set(postId, [...(db.comments.get(postId) ?? []), comment]);
 
-    const post = requirePost(postId);
-    db.posts = replaceById(db.posts, { ...post, commentCount: post.commentCount + 1 });
+    let list = [...commentsOf(postId), comment];
+    if (parentId) {
+      list = list.map((c) => (c.id === parentId ? { ...c, replyCount: c.replyCount + 1 } : c));
+    }
+    db.comments.set(postId, list);
+    syncCommentCount(postId);
 
     return delay(comment);
+  },
+
+  async editComment(commentId, body) {
+    const { postId, comment } = findComment(commentId);
+    if (!comment.author.isMe) throw new Error('내가 쓴 댓글만 수정할 수 있습니다');
+
+    const next: Comment = { ...comment, body: body.trim(), edited: true };
+    db.comments.set(postId, replaceById(commentsOf(postId), next));
+    return delay(next);
+  },
+
+  async deleteComment(commentId) {
+    const { postId, comment } = findComment(commentId);
+    if (!comment.author.isMe) throw new Error('내가 쓴 댓글만 삭제할 수 있습니다');
+
+    // 부모를 지우면 그 아래 답글도 함께 사라진다 — 주인 없는 답글이 남지 않게
+    let list = commentsOf(postId).filter((c) => c.id !== commentId && c.parentId !== commentId);
+    if (comment.parentId) {
+      list = list.map((c) =>
+        c.id === comment.parentId ? { ...c, replyCount: Math.max(0, c.replyCount - 1) } : c,
+      );
+    }
+    db.comments.set(postId, list);
+    syncCommentCount(postId);
+
+    return delay(undefined);
+  },
+
+  async likers(postId) {
+    const post = requirePost(postId);
+    if (!post.liked && post.likeCount === 0) return delay([]);
+
+    // 더미 단계라 실제 명단이 없다. 게시물마다 같은 사람이 같은 순서로 나오도록
+    // id 를 시드 삼아 고르고, 내가 눌렀으면 맨 앞에 나를 세운다.
+    const seed = postId.split('').reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
+    // 193명을 다 흉내 낼 필요는 없다 — "최근에 누른 몇 명" 만 보여준다
+    const count = 3 + (seed % Math.max(1, db.users.length - 3));
+    const picked = Array.from({ length: count }, (_, i) => db.users[(seed + i) % db.users.length]);
+
+    return delay(post.liked ? [db.me, ...picked] : picked);
+  },
+
+  async hidePost(postId) {
+    requirePost(postId);
+    db.hiddenPostIds.add(postId);
+    return delay(undefined);
+  },
+
+  async reportPost(postId, reason) {
+    requirePost(postId);
+    db.reports.set(postId, reason);
+    // 신고한 글을 계속 보여줄 이유가 없다
+    db.hiddenPostIds.add(postId);
+    return delay(undefined);
   },
 
   async postsBy(userId) {

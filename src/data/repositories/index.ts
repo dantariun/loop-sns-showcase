@@ -77,13 +77,52 @@ export interface AuthRepository {
   resetPassword(phone: string, password: string): Promise<void>;
 }
 
+/**
+ * 커서 페이지.
+ *
+ * offset 이 아니라 커서를 쓴다 — 보고 있는 동안 앞에 새 글이 끼어들면
+ * offset 기반은 같은 글을 두 번 보내거나 한 건을 건너뛴다.
+ */
+export interface Page<T> {
+  items: T[];
+  /** 다음 페이지를 요청할 커서. null 이면 끝이다 */
+  nextCursor: string | null;
+}
+
+/** 홈 피드의 두 갈래 */
+export type FeedScope = 'following' | 'recommended';
+
+export interface FeedParams {
+  scope: FeedScope;
+  /** 첫 페이지는 비워 둔다 */
+  cursor?: string | null;
+  limit?: number;
+}
+
+/** 게시물을 피드에서 치우는 이유 */
+export type PostReportReason = 'spam' | 'inappropriate' | 'fake' | 'other';
+
 export interface FeedRepository {
-  feed(): Promise<Post[]>;
+  feed(params: FeedParams): Promise<Page<Post>>;
   post(id: string): Promise<Post | null>;
+  /** 최상위 댓글만 — 답글은 replies 로 따로 받는다 */
   comments(postId: string): Promise<Comment[]>;
+  /** 한 댓글에 달린 답글 */
+  replies(commentId: string): Promise<Comment[]>;
   toggleLike(postId: string): Promise<Post>;
   toggleBookmark(postId: string): Promise<Post>;
-  addComment(postId: string, body: string): Promise<Comment>;
+  /** 좋아요한 사람 목록 */
+  likers(postId: string): Promise<User[]>;
+  /** parentId 를 주면 그 댓글의 답글이 된다 */
+  addComment(postId: string, body: string, parentId?: string | null): Promise<Comment>;
+  /** 내 댓글만 수정할 수 있다 */
+  editComment(commentId: string, body: string): Promise<Comment>;
+  /** 내 댓글만 삭제할 수 있다. 답글이 달려 있으면 함께 지운다 */
+  deleteComment(commentId: string): Promise<void>;
+  /** 관심 없음 — 내 피드에서만 치운다 */
+  hidePost(postId: string): Promise<void>;
+  /** 신고 — 접수하고 피드에서도 치운다 */
+  reportPost(postId: string, reason: PostReportReason): Promise<void>;
   /** 특정 사용자가 작성한 게시물 (프로필 그리드용) */
   postsBy(userId: string): Promise<Post[]>;
   /** 북마크한 게시물 */

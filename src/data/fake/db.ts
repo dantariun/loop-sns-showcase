@@ -26,6 +26,10 @@ interface Db {
   smsCodes: Map<string, { code: string; expiresAt: number }>;
   /** 살아 있는 리프레시 토큰: 토큰 -> 주인. 로그아웃하면 비운다 */
   refreshTokens: Map<string, string>;
+  /** 관심 없음·신고로 내 피드에서 치운 게시물 */
+  hiddenPostIds: Set<string>;
+  /** 접수된 신고: 게시물 -> 사유 */
+  reports: Map<string, string>;
 }
 
 function initialDb(): Db {
@@ -40,6 +44,8 @@ function initialDb(): Db {
     accounts: seed.accounts.map((a) => ({ ...a })),
     smsCodes: new Map(),
     refreshTokens: new Map(),
+    hiddenPostIds: new Set(),
+    reports: new Map(),
   };
 }
 

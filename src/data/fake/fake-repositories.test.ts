@@ -9,8 +9,8 @@ beforeEach(resetDb);
 
 describe('FeedRepository', () => {
   it('피드는 최신순으로 내려온다', async () => {
-    const posts = await feed.feed();
-    const times = posts.map((p) => p.createdAt);
+    const page = await feed.feed({ scope: 'recommended' });
+    const times = page.items.map((p) => p.createdAt);
     expect(times).toEqual([...times].sort((a, b) => b - a));
   });
 
@@ -198,8 +198,9 @@ describe('createPost', () => {
     expect(created.mediaUrls).toEqual(['m_gallery_1', 'm_gallery_2']);
     expect(created.locationTag).toBe('성수동');
 
-    const posts = await feed.feed();
-    expect(posts[0]?.id).toBe(created.id);
+    // 내가 쓴 글이니 팔로잉 탭 맨 앞에 와야 한다
+    const page = await feed.feed({ scope: 'following' });
+    expect(page.items[0]?.id).toBe(created.id);
   });
 
   it('등록하면 내 게시물 수가 늘고 프로필 그리드에 들어간다', async () => {
@@ -346,5 +347,186 @@ describe('AuthRepository', () => {
     await expect(auth.login({ phone: DEMO_PHONE, password: 'loop9999' })).resolves.toMatchObject({
       userId: db.me.id,
     });
+  });
+});
+
+describe('FeedRepository — 페이징과 갈래', () => {
+  it('첫 페이지는 커서 없이 받고, 커서를 따라가면 이어진다', async () => {
+    const first = await feed.feed({ scope: 'recommended', limit: 3 });
+    expect(first.items).toHaveLength(3);
+    expect(first.nextCursor).toBe(first.items[2]?.id);
+
+    const second = await feed.feed({
+      scope: 'recommended',
+      cursor: first.nextCursor,
+      limit: 3,
+    });
+
+    // 겹치는 항목이 없어야 한다 — 같은 글이 목록에 두 번 뜨면 키가 충돌한다
+    const firstIds = first.items.map((p) => p.id);
+    expect(second.items.some((p) => firstIds.includes(p.id))).toBe(false);
+  });
+
+  it('끝까지 넘기면 nextCursor 가 null 이 된다', async () => {
+    let cursor: string | null = null;
+    let pages = 0;
+    const seen: string[] = [];
+
+    do {
+      const page: Awaited<ReturnType<typeof feed.feed>> = await feed.feed({
+        scope: 'recommended',
+        cursor,
+        limit: 5,
+      });
+      seen.push(...page.items.map((p) => p.id));
+      cursor = page.nextCursor;
+      pages += 1;
+      // 커서가 멈추지 않으면 테스트가 영원히 돈다
+      expect(pages).toBeLessThan(50);
+    } while (cursor);
+
+    expect(new Set(seen).size).toBe(seen.length);
+  });
+
+  it('팔로잉과 추천은 서로 겹치지 않는다', async () => {
+    const following = await feed.feed({ scope: 'following', limit: 100 });
+    const recommended = await feed.feed({ scope: 'recommended', limit: 100 });
+
+    const ids = new Set(following.items.map((p) => p.id));
+    expect(recommended.items.some((p) => ids.has(p.id))).toBe(false);
+
+    // 팔로잉에는 내가 팔로우한 사람과 나만, 추천에는 그 반대만
+    expect(following.items.every((p) => p.author.isMe || p.author.isFollowing)).toBe(true);
+    expect(recommended.items.every((p) => !p.author.isMe && !p.author.isFollowing)).toBe(true);
+  });
+
+  it('관심 없음으로 숨기면 피드에서 빠진다', async () => {
+    const before = await feed.feed({ scope: 'recommended', limit: 100 });
+    const target = before.items[0];
+    if (!target) throw new Error('시드에 추천 게시물이 없다');
+
+    await feed.hidePost(target.id);
+
+    const after = await feed.feed({ scope: 'recommended', limit: 100 });
+    expect(after.items.some((p) => p.id === target.id)).toBe(false);
+    // 숨겼을 뿐이라 직접 열면 여전히 보인다
+    await expect(feed.post(target.id)).resolves.toMatchObject({ id: target.id });
+  });
+
+  it('신고하면 사유가 남고 피드에서도 빠진다', async () => {
+    await feed.reportPost('p1', 'spam');
+
+    expect(db.reports.get('p1')).toBe('spam');
+    const page = await feed.feed({ scope: 'recommended', limit: 100 });
+    expect(page.items.some((p) => p.id === 'p1')).toBe(false);
+  });
+});
+
+describe('FeedRepository — 댓글과 답글', () => {
+  it('목록에는 최상위 댓글만 나오고 답글은 따로 받는다', async () => {
+    const comments = await feed.comments('p1');
+    expect(comments.every((c) => c.parentId === null)).toBe(true);
+
+    const parent = comments.find((c) => c.replyCount > 0);
+    if (!parent) throw new Error('시드에 답글 달린 댓글이 없다');
+
+    const replies = await feed.replies(parent.id);
+    expect(replies).toHaveLength(parent.replyCount);
+    expect(replies.every((r) => r.parentId === parent.id)).toBe(true);
+  });
+
+  it('답글을 달면 부모의 답글 수가 올라간다', async () => {
+    const [parent] = await feed.comments('p2');
+    if (!parent) throw new Error('시드에 댓글이 없다');
+
+    await feed.addComment('p2', '답글입니다', parent.id);
+
+    const [after] = await feed.comments('p2');
+    expect(after?.replyCount).toBe(parent.replyCount + 1);
+    // 답글은 최상위 목록에 끼어들지 않는다
+    expect((await feed.comments('p2')).some((c) => c.body === '답글입니다')).toBe(false);
+  });
+
+  it('답글에는 답글을 달 수 없다', async () => {
+    const [parent] = await feed.comments('p2');
+    if (!parent) throw new Error('시드에 댓글이 없다');
+
+    const reply = await feed.addComment('p2', '답글', parent.id);
+    await expect(feed.addComment('p2', '답글의 답글', reply.id)).rejects.toThrow(
+      '답글에는 답글을 달 수 없습니다',
+    );
+  });
+
+  it('댓글 수는 답글까지 포함해 다시 센다', async () => {
+    const before = await feed.post('p2');
+    const [parent] = await feed.comments('p2');
+    if (!parent) throw new Error('시드에 댓글이 없다');
+
+    await feed.addComment('p2', '최상위');
+    await feed.addComment('p2', '답글', parent.id);
+
+    const after = await feed.post('p2');
+    expect(after?.commentCount).toBe((before?.commentCount ?? 0) + 2);
+  });
+
+  it('내 댓글만 수정할 수 있고 수정 표시가 남는다', async () => {
+    const mine = await feed.addComment('p3', '처음 쓴 댓글');
+    const edited = await feed.editComment(mine.id, '고쳐 쓴 댓글');
+
+    expect(edited.body).toBe('고쳐 쓴 댓글');
+    expect(edited.edited).toBe(true);
+
+    const [others] = await feed.comments('p3');
+    if (!others) throw new Error('시드에 남의 댓글이 없다');
+    await expect(feed.editComment(others.id, '남의 댓글')).rejects.toThrow(
+      '내가 쓴 댓글만 수정할 수 있습니다',
+    );
+  });
+
+  it('부모 댓글을 지우면 답글도 함께 사라진다', async () => {
+    const parent = await feed.addComment('p4', '부모');
+    await feed.addComment('p4', '답글1', parent.id);
+    await feed.addComment('p4', '답글2', parent.id);
+
+    const before = await feed.post('p4');
+    await feed.deleteComment(parent.id);
+    const after = await feed.post('p4');
+
+    expect((await feed.comments('p4')).some((c) => c.id === parent.id)).toBe(false);
+    // 부모 1 + 답글 2 = 3건이 빠진다
+    expect(after?.commentCount).toBe((before?.commentCount ?? 0) - 3);
+  });
+
+  it('답글만 지우면 부모의 답글 수가 내려간다', async () => {
+    const parent = await feed.addComment('p5', '부모');
+    const reply = await feed.addComment('p5', '답글', parent.id);
+
+    await feed.deleteComment(reply.id);
+
+    const stillThere = (await feed.comments('p5')).find((c) => c.id === parent.id);
+    expect(stillThere?.replyCount).toBe(0);
+  });
+
+  it('남의 댓글은 지울 수 없다', async () => {
+    const [others] = await feed.comments('p1');
+    if (!others) throw new Error('시드에 남의 댓글이 없다');
+    await expect(feed.deleteComment(others.id)).rejects.toThrow(
+      '내가 쓴 댓글만 삭제할 수 있습니다',
+    );
+  });
+
+  it('좋아요한 사람 목록은 같은 게시물에서 늘 같다', async () => {
+    const first = await feed.likers('p1');
+    const second = await feed.likers('p1');
+    expect(first.map((u) => u.id)).toEqual(second.map((u) => u.id));
+  });
+
+  it('내가 좋아요를 누르면 목록 맨 앞에 내가 선다', async () => {
+    const before = await feed.likers('p3');
+    expect(before[0]?.isMe).toBe(false);
+
+    await feed.toggleLike('p3');
+    const after = await feed.likers('p3');
+    expect(after[0]?.isMe).toBe(true);
   });
 });

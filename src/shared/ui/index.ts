@@ -1,6 +1,7 @@
 export { AppBar } from './app-bar';
 export type { AvatarSize } from './avatar';
 export { Avatar } from './avatar';
+export { BottomSheet, SheetAction } from './bottom-sheet';
 export { Button } from './button';
 export { FollowButton } from './follow-button';
 export { MediaBox, MediaDots } from './media-box';

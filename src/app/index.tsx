@@ -10,6 +10,9 @@ import { useAuth } from '@/features/auth/auth-store';
 import { LoopMark } from '@/features/splash/loop-mark';
 import { Screen } from '@/shared/ui';
 
+/** 홈이 처음 보여주는 갈래 — 피드 화면의 초기값과 같아야 미리 받은 것이 쓰인다 */
+const FIRST_SCOPE = 'following' as const;
+
 /** 브랜드 화면이 한 프레임 만에 사라지며 깜빡이지 않도록 하는 최소 노출 시간 */
 const MIN_HOLD_MS = 1400;
 
@@ -54,11 +57,13 @@ export default function SplashRoute() {
       // 키체인에 남은 세션을 읽고, 만료되었으면 재발급까지 여기서 끝낸다
       await useAuth.getState().restore();
 
-      // 홈이 첫 프레임에 바로 그려지도록 피드를 미리 채운다
+      // 홈이 첫 프레임에 바로 그려지도록 피드 첫 페이지를 미리 채운다.
+      // 피드가 무한 쿼리라 prefetchQuery 로 넣으면 캐시 모양이 달라 홈이 다시 받는다.
       if (useAuth.getState().status === 'authenticated') {
-        await queryClient.prefetchQuery({
-          queryKey: qk.posts.feed(),
-          queryFn: () => repositories.feed.feed(),
+        await queryClient.prefetchInfiniteQuery({
+          queryKey: qk.posts.feed(FIRST_SCOPE),
+          queryFn: () => repositories.feed.feed({ scope: FIRST_SCOPE }),
+          initialPageParam: null as string | null,
         });
       }
 

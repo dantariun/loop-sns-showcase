@@ -2,9 +2,10 @@ import { Text, View } from 'react-native';
 import { cn } from '../lib/cn';
 import { swatchColor, swatchInitial } from '../lib/swatch';
 
-export type AvatarSize = 'sm' | 'md' | 'lg';
+export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg';
 
-const SIZE_PX: Record<AvatarSize, number> = { sm: 36, md: 44, lg: 88 };
+// xs 는 답글 전용 — 댓글(sm)보다 한 단 작아야 들여쓴 줄로 읽힌다
+const SIZE_PX: Record<AvatarSize, number> = { xs: 28, sm: 36, md: 44, lg: 88 };
 
 interface AvatarProps {
   /** 색을 결정하는 시드 — 보통 사용자 id */
