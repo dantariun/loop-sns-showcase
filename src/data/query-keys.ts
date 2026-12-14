@@ -39,6 +39,17 @@ export const qk = {
     threads: () => [...qk.chat.all, 'threads'] as const,
     messages: (threadId: string) => [...qk.chat.all, 'messages', threadId] as const,
   },
+  support: {
+    all: ['support'] as const,
+    notices: () => [...qk.support.all, 'notices'] as const,
+    notice: (id: string) => [...qk.support.all, 'notice', id] as const,
+    /** 공지 미읽음 수 — 목록에서 파생시키되 키는 따로 둔다(설정 화면이 목록 없이 본다) */
+    unreadNotices: () => [...qk.support.all, 'unread-notices'] as const,
+    /** 카테고리별로 따로 캐시한다 — 칩을 오갈 때 목록이 섞이지 않게 */
+    faqs: (category: string) => [...qk.support.all, 'faqs', category] as const,
+    inquiries: () => [...qk.support.all, 'inquiries'] as const,
+    inquiry: (id: string) => [...qk.support.all, 'inquiry', id] as const,
+  },
   search: {
     all: ['search'] as const,
     trending: () => [...qk.search.all, 'trending'] as const,

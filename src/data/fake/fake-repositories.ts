@@ -1,4 +1,13 @@
-import type { AppNotification, AuthSession, Comment, Message, Post, User } from '@/entities';
+import type {
+  AppNotification,
+  AuthSession,
+  Comment,
+  Inquiry,
+  Message,
+  Notice,
+  Post,
+  User,
+} from '@/entities';
 import type {
   AuthRepository,
   ChatRepository,
@@ -8,6 +17,7 @@ import type {
   Page,
   Repositories,
   SearchRepository,
+  SupportRepository,
   UserRepository,
 } from '../repositories';
 import { allUsers, db, delay, replaceById, syncUserEverywhere } from './db';
@@ -125,6 +135,29 @@ const auth: AuthRepository = {
     if (!account) throw new Error('가입되지 않은 번호입니다');
     db.accounts = db.accounts.map((a) => (a.phone === phone ? { ...a, password } : a));
     db.smsCodes.delete(phone);
+    return delay(undefined);
+  },
+
+  async deleteAccount(password) {
+    const account = db.accounts.find((a) => a.userId === db.me.id);
+    if (!account || account.password !== password) {
+      throw new Error('비밀번호가 올바르지 않습니다');
+    }
+
+    // 계정만 지우고 글을 남기면 작성자 없는 게시물이 피드에 떠 있게 된다.
+    // 탈퇴 안내 문구에 적은 대로 글·댓글까지 함께 걷어낸다.
+    db.accounts = db.accounts.filter((a) => a.userId !== db.me.id);
+    db.posts = db.posts.filter((p) => p.author.id !== db.me.id);
+    for (const [postId, list] of db.comments) {
+      db.comments.set(
+        postId,
+        list.filter((c) => c.author.id !== db.me.id),
+      );
+      syncCommentCount(postId);
+    }
+
+    db.refreshTokens.clear();
+    db.smsCodes.clear();
     return delay(undefined);
   },
 };
@@ -509,6 +542,66 @@ const search: SearchRepository = {
   },
 };
 
+/** 문의 id 일련번호 — 같은 밀리초에 두 번 보내도 id 가 겹치지 않게 */
+let inquirySeq = 0;
+
+const support: SupportRepository = {
+  async notices() {
+    return delay([...db.notices].sort((a, b) => b.createdAt - a.createdAt));
+  },
+
+  async notice(id) {
+    return delay(db.notices.find((n) => n.id === id) ?? null);
+  },
+
+  async unreadNoticeCount() {
+    return delay(db.notices.filter((n) => !n.read).length);
+  },
+
+  async markNoticeRead(id) {
+    const target = db.notices.find((n) => n.id === id);
+    if (!target) throw new Error(`공지 없음: ${id}`);
+
+    const next: Notice = { ...target, read: true };
+    db.notices = replaceById(db.notices, next);
+    return delay(next);
+  },
+
+  async faqs(category) {
+    const list = category ? db.faqs.filter((f) => f.category === category) : db.faqs;
+    return delay([...list]);
+  },
+
+  async inquiries() {
+    return delay([...db.inquiries].sort((a, b) => b.createdAt - a.createdAt));
+  },
+
+  async inquiry(id) {
+    return delay(db.inquiries.find((i) => i.id === id) ?? null);
+  },
+
+  async createInquiry({ category, title, body }) {
+    const trimmedTitle = title.trim();
+    const trimmedBody = body.trim();
+    // 화면에서도 막지만 저장소가 다시 본다 — 빈 문의가 내역에 쌓이면 지울 길이 없다
+    if (!trimmedTitle || !trimmedBody) throw new Error('제목과 내용을 모두 입력해 주세요');
+
+    inquirySeq += 1;
+    const inquiry: Inquiry = {
+      id: `iq_new_${inquirySeq}`,
+      category,
+      title: trimmedTitle,
+      body: trimmedBody,
+      createdAt: Date.now(),
+      // 더미 단계에서는 답변을 자동으로 달지 않는다. 보내자마자 답이 와 있으면
+      // "답변 대기" 상태를 화면에서 확인할 수 없다.
+      answer: null,
+    };
+    db.inquiries = [inquiry, ...db.inquiries];
+    return delay(inquiry);
+  },
+};
+
 /** 더미 구현 묶음 */
 export const fakeRepositories: Repositories = {
   auth,
@@ -517,4 +610,5 @@ export const fakeRepositories: Repositories = {
   notifications,
   chat,
   search,
+  support,
 };

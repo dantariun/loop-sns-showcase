@@ -1,4 +1,14 @@
-import type { AppNotification, ChatThread, Comment, Message, Post, User } from '@/entities';
+import type {
+  AppNotification,
+  ChatThread,
+  Comment,
+  Faq,
+  Inquiry,
+  Message,
+  Notice,
+  Post,
+  User,
+} from '@/entities';
 import type { Account } from './dummy-data';
 import * as seed from './dummy-data';
 
@@ -30,6 +40,11 @@ interface Db {
   hiddenPostIds: Set<string>;
   /** 접수된 신고: 게시물 -> 사유 */
   reports: Map<string, string>;
+  /** 공지사항 — 운영자가 쓰고 앱은 읽기만 한다 (read 플래그만 앱이 바꾼다) */
+  notices: Notice[];
+  faqs: Faq[];
+  /** 내가 보낸 1:1 문의 */
+  inquiries: Inquiry[];
 }
 
 function initialDb(): Db {
@@ -46,6 +61,9 @@ function initialDb(): Db {
     refreshTokens: new Map(),
     hiddenPostIds: new Set(),
     reports: new Map(),
+    notices: seed.notices.map((n) => ({ ...n })),
+    faqs: seed.faqs.map((f) => ({ ...f })),
+    inquiries: seed.inquiries.map((i) => ({ ...i })),
   };
 }
 

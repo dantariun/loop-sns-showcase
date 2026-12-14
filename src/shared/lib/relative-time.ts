@@ -19,3 +19,17 @@ export function clockTime(epochMillis: number): string {
     minute: '2-digit',
   });
 }
+
+/**
+ * 공지·문의처럼 **언제 올라왔는지가 기록인** 항목의 날짜 — "2026. 12. 8."
+ *
+ * 상대 시각(`3주`)으로 적으면 목록을 훑을 때 순서는 보여도
+ * 그게 언제 일인지는 알 수 없다. 피드와 달리 여기서는 날짜 자체가 정보다.
+ */
+export function dateLabel(epochMillis: number): string {
+  return new Date(epochMillis).toLocaleDateString('ko-KR', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+}

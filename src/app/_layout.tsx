@@ -29,6 +29,8 @@ export default function RootLayout() {
               <Stack.Screen name="auth" />
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="chat" options={{ presentation: 'card' }} />
+              <Stack.Screen name="support" />
+              <Stack.Screen name="withdraw" />
               <Stack.Screen name="write" options={{ presentation: 'modal' }} />
             </Stack>
           </AuthGate>

@@ -46,6 +46,26 @@ export function useLogout() {
   });
 }
 
+/**
+ * 회원 탈퇴.
+ *
+ * 저장소가 계정을 지우고 나서 세션을 비운다 — 순서가 반대면
+ * 세션이 먼저 사라져 AuthGate 가 로그인 화면으로 보내 버리고,
+ * 탈퇴가 실패했을 때 사용자는 이유도 모른 채 로그아웃당한다.
+ */
+export function useDeleteAccount() {
+  const signOut = useAuth((s) => s.signOut);
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (password: string) => {
+      await repositories.auth.deleteAccount(password);
+      await signOut();
+    },
+    onSettled: () => queryClient.clear(),
+  });
+}
+
 export function useRequestSmsCode() {
   return useMutation({
     mutationFn: (phone: string) => repositories.auth.requestSmsCode(phone),

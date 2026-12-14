@@ -1,7 +1,7 @@
 import { ActivityIndicator, Pressable, Text } from 'react-native';
 import { cn } from '../lib/cn';
 
-type ButtonVariant = 'primary' | 'outline' | 'ghost';
+type ButtonVariant = 'primary' | 'outline' | 'ghost' | 'danger';
 
 interface ButtonProps {
   label: string;
@@ -16,12 +16,16 @@ const BOX: Record<ButtonVariant, string> = {
   primary: 'bg-brand',
   outline: 'border border-border bg-transparent',
   ghost: 'bg-transparent',
+  // 되돌릴 수 없는 액션 — 채우지 않고 테두리와 글자만 붉게 한다.
+  // 꽉 찬 빨강은 "주 동작" 으로 읽혀 무심코 눌리기 쉽다.
+  danger: 'border border-like bg-transparent',
 };
 
 const LABEL: Record<ButtonVariant, string> = {
   primary: 'text-white',
   outline: 'text-content',
   ghost: 'text-brand',
+  danger: 'text-like',
 };
 
 /**

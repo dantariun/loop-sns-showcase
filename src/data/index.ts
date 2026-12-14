@@ -15,5 +15,6 @@ export type {
   NotificationRepository,
   Repositories,
   SearchRepository,
+  SupportRepository,
   UserRepository,
 } from './repositories';

@@ -1,8 +1,9 @@
+import { isAnswered } from '@/entities';
 import { db, resetDb } from './db';
 import { DEMO_PASSWORD, DEMO_PHONE, DEMO_SMS_CODE } from './dummy-data';
 import { fakeRepositories } from './fake-repositories';
 
-const { auth, feed, users, chat, notifications, search } = fakeRepositories;
+const { auth, feed, users, chat, notifications, search, support } = fakeRepositories;
 
 // 저장소는 모듈 전역 상태다 — 케이스마다 시드로 되돌려 서로 간섭하지 않게 한다
 beforeEach(resetDb);
@@ -528,5 +529,187 @@ describe('FeedRepository — 댓글과 답글', () => {
     await feed.toggleLike('p3');
     const after = await feed.likers('p3');
     expect(after[0]?.isMe).toBe(true);
+  });
+});
+
+describe('SupportRepository — 공지사항', () => {
+  it('최신순으로 내려온다', async () => {
+    const list = await support.notices();
+    const times = list.map((n) => n.createdAt);
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+  });
+
+  it('미읽음 수는 목록의 안 읽은 건수와 같다', async () => {
+    const list = await support.notices();
+    const count = await support.unreadNoticeCount();
+    expect(count).toBe(list.filter((n) => !n.read).length);
+  });
+
+  it('읽음 처리하면 미읽음 수가 하나 줄어든다', async () => {
+    const before = await support.unreadNoticeCount();
+    const unread = (await support.notices()).find((n) => !n.read);
+    if (!unread) throw new Error('시드에 안 읽은 공지가 없다');
+
+    const next = await support.markNoticeRead(unread.id);
+
+    expect(next.read).toBe(true);
+    expect(await support.unreadNoticeCount()).toBe(before - 1);
+  });
+
+  it('같은 공지를 두 번 읽어도 미읽음 수가 더 줄지 않는다', async () => {
+    const unread = (await support.notices()).find((n) => !n.read);
+    if (!unread) throw new Error('시드에 안 읽은 공지가 없다');
+
+    await support.markNoticeRead(unread.id);
+    const once = await support.unreadNoticeCount();
+    await support.markNoticeRead(unread.id);
+
+    expect(await support.unreadNoticeCount()).toBe(once);
+  });
+
+  it('없는 공지는 거절한다', async () => {
+    await expect(support.markNoticeRead('nt_없음')).rejects.toThrow('공지 없음');
+    expect(await support.notice('nt_없음')).toBeNull();
+  });
+});
+
+describe('SupportRepository — FAQ', () => {
+  it('카테고리를 비우면 전체가 내려온다', async () => {
+    const all = await support.faqs();
+    expect(all.length).toBe(db.faqs.length);
+  });
+
+  it('카테고리를 주면 그 카테고리만 내려온다', async () => {
+    const account = await support.faqs('ACCOUNT');
+
+    expect(account.length).toBeGreaterThan(0);
+    expect(account.every((f) => f.category === 'ACCOUNT')).toBe(true);
+  });
+
+  it('카테고리별 합이 전체와 같다 — 분류가 빠진 질문이 없다', async () => {
+    const all = await support.faqs();
+    const byCategory = await Promise.all(
+      (['ACCOUNT', 'FEED', 'REPORT', 'ETC'] as const).map((c) => support.faqs(c)),
+    );
+
+    expect(byCategory.reduce((sum, list) => sum + list.length, 0)).toBe(all.length);
+  });
+});
+
+describe('SupportRepository — 1:1 문의', () => {
+  it('내역은 최근 순으로 내려온다', async () => {
+    const list = await support.inquiries();
+    const times = list.map((i) => i.createdAt);
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+  });
+
+  it('보낸 문의가 내역 맨 앞에 선다', async () => {
+    const created = await support.createInquiry({
+      category: 'FEED',
+      title: '사진 순서',
+      body: '대표 이미지를 바꾸고 싶습니다.',
+    });
+
+    const list = await support.inquiries();
+    expect(list[0]?.id).toBe(created.id);
+  });
+
+  it('보낸 직후에는 답변이 없다 — 답변 대기 상태를 화면에서 볼 수 있어야 한다', async () => {
+    const created = await support.createInquiry({
+      category: 'ETC',
+      title: '문의합니다',
+      body: '확인 부탁드립니다.',
+    });
+
+    expect(created.answer).toBeNull();
+    expect(isAnswered(created)).toBe(false);
+  });
+
+  it('제목과 본문의 공백을 떼고 저장한다', async () => {
+    const created = await support.createInquiry({
+      category: 'ETC',
+      title: '  제목  ',
+      body: '  본문입니다  ',
+    });
+
+    expect(created.title).toBe('제목');
+    expect(created.body).toBe('본문입니다');
+  });
+
+  it.each([
+    ['   ', '내용'],
+    ['제목', '   '],
+  ])('제목이나 본문이 비면 거절한다 (%s / %s)', async (title, body) => {
+    await expect(support.createInquiry({ category: 'ETC', title, body })).rejects.toThrow(
+      '제목과 내용을 모두 입력해 주세요',
+    );
+  });
+
+  it('연달아 보내도 id 가 겹치지 않는다', async () => {
+    const first = await support.createInquiry({ category: 'ETC', title: 'a', body: 'aaa' });
+    const second = await support.createInquiry({ category: 'ETC', title: 'b', body: 'bbb' });
+
+    expect(first.id).not.toBe(second.id);
+  });
+
+  it('시드에는 답변 완료와 대기가 모두 있다', async () => {
+    const list = await support.inquiries();
+
+    expect(list.some((i) => isAnswered(i))).toBe(true);
+    expect(list.some((i) => !isAnswered(i))).toBe(true);
+  });
+
+  it('없는 문의는 null 이다', async () => {
+    expect(await support.inquiry('iq_없음')).toBeNull();
+  });
+});
+
+describe('AuthRepository — 회원 탈퇴', () => {
+  it('비밀번호가 틀리면 거절한다', async () => {
+    await expect(auth.deleteAccount('틀린비밀번호')).rejects.toThrow(
+      '비밀번호가 올바르지 않습니다',
+    );
+    expect(db.accounts).toHaveLength(1);
+  });
+
+  it('탈퇴하면 그 번호로 다시 로그인할 수 없다', async () => {
+    await auth.deleteAccount(DEMO_PASSWORD);
+
+    await expect(auth.login({ phone: DEMO_PHONE, password: DEMO_PASSWORD })).rejects.toThrow(
+      '번호 또는 비밀번호가 올바르지 않습니다',
+    );
+  });
+
+  it('탈퇴하면 내 게시물과 댓글이 함께 사라진다', async () => {
+    const mine = await feed.createPost({
+      mediaIds: ['m_gallery_1'],
+      body: '탈퇴 전 게시물',
+      hashtags: [],
+      locationTag: null,
+    });
+    await feed.addComment('p1', '탈퇴 전 댓글');
+
+    await auth.deleteAccount(DEMO_PASSWORD);
+
+    expect(await feed.post(mine.id)).toBeNull();
+    expect((await feed.comments('p1')).some((c) => c.author.isMe)).toBe(false);
+  });
+
+  it('내 댓글을 걷어낸 뒤 게시물의 댓글 수를 다시 센다', async () => {
+    const before = await feed.post('p1');
+    await feed.addComment('p1', '탈퇴 전 댓글');
+
+    await auth.deleteAccount(DEMO_PASSWORD);
+
+    // 댓글 수는 답글까지 포함해 다시 센다 — 내 댓글 하나만 빠져 원래 수로 돌아와야 한다
+    const after = await feed.post('p1');
+    expect(after?.commentCount).toBe(before?.commentCount);
+  });
+
+  it('탈퇴하면 세션(리프레시 토큰)도 끊긴다', async () => {
+    const session = await auth.login({ phone: DEMO_PHONE, password: DEMO_PASSWORD });
+    await auth.deleteAccount(DEMO_PASSWORD);
+
+    await expect(auth.refresh(session.refreshToken)).rejects.toThrow('다시 로그인해 주세요');
   });
 });

@@ -1,6 +1,9 @@
+import { useRouter } from 'expo-router';
+import { ChevronRight } from 'lucide-react-native';
 import { Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { useLogout } from '@/features/auth/use-auth';
 import { type SettingsToggleKey, useSettings } from '@/features/settings/settings-store';
+import { useUnreadNoticeCount } from '@/features/support/use-support';
 import { useThemeColor } from '@/shared/lib/use-theme-color';
 import { AppBar, Screen } from '@/shared/ui';
 
@@ -24,10 +27,13 @@ const SECTIONS: {
 ];
 
 export default function SettingsScreen() {
+  const router = useRouter();
   const settings = useSettings();
   const logout = useLogout();
+  const { data: unreadNotices = 0 } = useUnreadNoticeCount();
   const brand = useThemeColor('brand');
   const border = useThemeColor('border');
+  const hint = useThemeColor('content-hint');
 
   // 잘못 눌러 로그아웃되면 다시 로그인해야 들어온다 — 한 번 더 묻는다.
   // 세션이 비워지면 AuthGate 가 로그인 화면으로 보내므로 여기서 이동시키지 않는다.
@@ -81,6 +87,24 @@ export default function SettingsScreen() {
         ))}
 
         <Text className="px-screen pb-1 pt-5 text-xs font-bold uppercase text-content-hint">
+          이용 안내
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            unreadNotices > 0 ? `고객센터, 읽지 않은 공지 ${unreadNotices}건` : '고객센터'
+          }
+          onPress={() => router.push('/support')}
+          className="flex-row items-center border-b border-border px-screen py-3.5"
+        >
+          <Text className="text-[15px] text-content">고객센터</Text>
+          {/* 안 읽은 공지가 있으면 점 하나 — 설정에서 고객센터까지 들어가 보게 만드는 유일한 단서다 */}
+          {unreadNotices > 0 ? <View className="ml-1.5 h-1.5 w-1.5 rounded-full bg-brand" /> : null}
+          <View className="flex-1" />
+          <ChevronRight size={18} color={hint} />
+        </Pressable>
+
+        <Text className="px-screen pb-1 pt-5 text-xs font-bold uppercase text-content-hint">
           계정
         </Text>
         <Pressable
@@ -94,6 +118,15 @@ export default function SettingsScreen() {
           <Text className="text-[15px] font-semibold text-like">
             {logout.isPending ? '로그아웃 중…' : '로그아웃'}
           </Text>
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="회원 탈퇴"
+          onPress={() => router.push('/withdraw')}
+          className="border-b border-border px-screen py-3.5"
+        >
+          <Text className="text-[15px] text-content-hint">회원 탈퇴</Text>
         </Pressable>
 
         <Text className="px-screen py-8 text-center text-xs text-content-disabled">

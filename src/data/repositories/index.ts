@@ -3,7 +3,11 @@ import type {
   AuthSession,
   ChatThread,
   Comment,
+  Faq,
+  FaqCategory,
+  Inquiry,
   Message,
+  Notice,
   Post,
   User,
 } from '@/entities';
@@ -75,6 +79,13 @@ export interface AuthRepository {
   findHandle(phone: string): Promise<string | null>;
   /** 인증을 통과한 번호의 비밀번호를 바꾼다 */
   resetPassword(phone: string, password: string): Promise<void>;
+  /**
+   * 회원 탈퇴 — 되돌릴 수 없다.
+   *
+   * 비밀번호를 다시 받는다. 로그인 상태로 들어온 화면이라도
+   * 기기를 잠깐 빌려준 사이에 눌리는 것을 막아야 한다.
+   */
+  deleteAccount(password: string): Promise<void>;
 }
 
 /**
@@ -174,6 +185,34 @@ export interface SearchRepository {
   searchPosts(query: string): Promise<Post[]>;
 }
 
+/** 1:1 문의 작성 화면이 모아 보내는 값 */
+export interface NewInquiryDraft {
+  category: FaqCategory;
+  title: string;
+  body: string;
+}
+
+/**
+ * 고객센터 — 운영자 웹이 쓴 것을 앱이 읽는 쪽.
+ *
+ * 공지는 **읽음 상태가 사람마다 다르다.** 목록을 받을 때 함께 내려오고,
+ * 미읽음 수는 알림과 같은 규칙으로 목록에서 파생시킨다.
+ */
+export interface SupportRepository {
+  notices(): Promise<Notice[]>;
+  notice(id: string): Promise<Notice | null>;
+  unreadNoticeCount(): Promise<number>;
+  /** 공지 한 건 읽음 처리 — 상세에 들어갔을 때 */
+  markNoticeRead(id: string): Promise<Notice>;
+  /** 카테고리를 주면 그것만, 비우면 전체 */
+  faqs(category?: FaqCategory | null): Promise<Faq[]>;
+  /** 내 문의 내역 — 최근 순 */
+  inquiries(): Promise<Inquiry[]>;
+  inquiry(id: string): Promise<Inquiry | null>;
+  /** 제목·본문이 비어 있으면 거절한다 */
+  createInquiry(draft: NewInquiryDraft): Promise<Inquiry>;
+}
+
 /** 앱이 쓰는 저장소 묶음 — 이 한 덩어리를 통째로 갈아끼운다 */
 export interface Repositories {
   auth: AuthRepository;
@@ -182,4 +221,5 @@ export interface Repositories {
   notifications: NotificationRepository;
   chat: ChatRepository;
   search: SearchRepository;
+  support: SupportRepository;
 }
