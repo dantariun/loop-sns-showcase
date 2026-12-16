@@ -16,6 +16,7 @@ const { join, extname } = require('node:path');
 
 const ROOT = join(__dirname, '..');
 const SRC = join(ROOT, 'src');
+const TEST = join(ROOT, 'test');
 const SCRIPTS = join(ROOT, 'scripts');
 const README = join(ROOT, 'README.md');
 
@@ -36,7 +37,7 @@ function walk(dir) {
 
 const isSource = (path) => SOURCE_EXT.has(extname(path));
 
-/** `npm test` 가 집어가는 범위와 같게 — src 밖(scripts)의 테스트도 센다 */
+/** `npm test` 가 집어가는 범위와 같게 — src 밖(scripts·test)의 테스트도 센다 */
 const isTest = (path) => /\.test\.[jt]sx?$/.test(path);
 
 /** `wc -l` 과 같은 기준 — 줄바꿈 개수 */
@@ -116,9 +117,9 @@ function skipString(text, start) {
 }
 
 function computeStats() {
-  // 소스 규모는 src 기준. 테스트는 npm test 가 집어가는 범위(src + scripts) 전체.
+  // 소스 규모는 src 기준. 테스트는 npm test 가 집어가는 범위(src + scripts + test) 전체.
   const files = walk(SRC).filter(isSource);
-  const tests = [...walk(SRC), ...walk(SCRIPTS)].filter(isTest);
+  const tests = [...walk(SRC), ...walk(SCRIPTS), ...walk(TEST)].filter(isTest);
 
   const totalLines = files.reduce((sum, f) => sum + countLines(f), 0);
   const testLines = tests.reduce((sum, f) => sum + countLines(f), 0);

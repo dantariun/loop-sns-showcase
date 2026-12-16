@@ -4,6 +4,8 @@
     "includes": [
       "src/**/*.ts",
       "src/**/*.tsx",
+      "test/**/*.ts",
+      "test/**/*.tsx",
       "scripts/**/*.js",
       "*.js",
       "*.json"

@@ -9,10 +9,11 @@ import {
   Text,
   View,
 } from 'react-native';
+import { EditProfileSkeleton } from '@/features/profile/profile-skeleton';
 import { useMe, useUpdateMe } from '@/features/profile/use-users';
 import { cn } from '@/shared/lib/cn';
 import { useThemeColor } from '@/shared/lib/use-theme-color';
-import { AppBar, Avatar, LoadingState, Screen, TextField } from '@/shared/ui';
+import { AppBar, Avatar, Screen, TextField } from '@/shared/ui';
 
 const MAX_NAME = 20;
 const MAX_HANDLE = 20;
@@ -45,7 +46,7 @@ export default function ProfileEditScreen() {
     return (
       <Screen>
         <AppBar showBack title="프로필 편집" />
-        <LoadingState />
+        <EditProfileSkeleton />
       </Screen>
     );
   }

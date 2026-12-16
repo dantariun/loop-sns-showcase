@@ -3,18 +3,20 @@ import { useRouter } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import { useThreads } from '@/features/chat/use-chat';
 import { relativeTime } from '@/shared/lib/relative-time';
-import { AppBar, Avatar, EmptyState, LoadingState, Screen } from '@/shared/ui';
+import { AppBar, Avatar, EmptyState, ErrorState, ListSkeleton, Screen } from '@/shared/ui';
 
 export default function ChatListScreen() {
   const router = useRouter();
-  const { data, isPending } = useThreads();
+  const { data, isPending, isError, refetch } = useThreads();
 
   return (
     <Screen>
       <AppBar showBack title="메시지" />
 
       {isPending ? (
-        <LoadingState />
+        <ListSkeleton />
+      ) : isError ? (
+        <ErrorState onRetry={refetch} />
       ) : (
         <FlashList
           data={data}

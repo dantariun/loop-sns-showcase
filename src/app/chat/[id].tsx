@@ -10,10 +10,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { ChatSkeleton } from '@/features/chat/chat-skeleton';
 import { useMessages, useSendMessage, useThreads } from '@/features/chat/use-chat';
 import { clockTime } from '@/shared/lib/relative-time';
 import { useThemeColor } from '@/shared/lib/use-theme-color';
-import { AppBar, LoadingState, Screen } from '@/shared/ui';
+import { AppBar, Screen } from '@/shared/ui';
 
 export default function ChatRoomScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -44,7 +45,7 @@ export default function ChatRoomScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         {isPending ? (
-          <LoadingState />
+          <ChatSkeleton />
         ) : (
           <FlatList
             data={messages}

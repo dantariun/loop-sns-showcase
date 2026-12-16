@@ -1,6 +1,7 @@
+import { ProfileSkeleton } from '@/features/profile/profile-skeleton';
 import { ProfileView } from '@/features/profile/profile-view';
 import { useMe } from '@/features/profile/use-users';
-import { LoadingState, Screen } from '@/shared/ui';
+import { Screen } from '@/shared/ui';
 
 /** 프로필 탭 — 내 프로필. 타인 프로필과 같은 본체를 쓴다. */
 export default function MyProfileScreen() {
@@ -9,7 +10,7 @@ export default function MyProfileScreen() {
   if (!me) {
     return (
       <Screen>
-        <LoadingState />
+        <ProfileSkeleton />
       </Screen>
     );
   }

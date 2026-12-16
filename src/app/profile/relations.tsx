@@ -5,7 +5,7 @@ import { useFollowers, useFollowing, useUser } from '@/features/profile/use-user
 import { UserRow } from '@/features/profile/user-row';
 import { cn } from '@/shared/lib/cn';
 import { compactCount } from '@/shared/lib/format';
-import { AppBar, EmptyState, LoadingState, Screen } from '@/shared/ui';
+import { AppBar, EmptyState, ErrorState, ListSkeleton, Screen } from '@/shared/ui';
 
 type RelationTab = 'followers' | 'following';
 
@@ -52,7 +52,9 @@ export default function RelationsScreen() {
       </View>
 
       {active.isPending ? (
-        <LoadingState />
+        <ListSkeleton />
+      ) : active.isError ? (
+        <ErrorState onRetry={active.refetch} />
       ) : (
         <FlatList
           data={list}

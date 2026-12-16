@@ -6,11 +6,12 @@ import { ActivityIndicator, Pressable, RefreshControl, View } from 'react-native
 import type { FeedScope } from '@/data/repositories';
 import type { Post } from '@/entities';
 import { useFeedScroll } from '@/features/feed/feed-scroll';
+import { FeedSkeleton } from '@/features/feed/feed-skeleton';
 import { FeedTabs } from '@/features/feed/feed-tabs';
 import { PostCard } from '@/features/feed/post-card';
 import { useFeed } from '@/features/feed/use-feed';
 import { useThemeColor } from '@/shared/lib/use-theme-color';
-import { AppBar, EmptyState, ErrorState, LoadingState, Screen } from '@/shared/ui';
+import { AppBar, EmptyState, ErrorState, Screen } from '@/shared/ui';
 
 export default function FeedScreen() {
   const router = useRouter();
@@ -73,7 +74,7 @@ export default function FeedScreen() {
       <FeedTabs value={scope} onChange={setScope} />
 
       {isPending ? (
-        <LoadingState />
+        <FeedSkeleton />
       ) : isError ? (
         <ErrorState onRetry={refetch} />
       ) : (

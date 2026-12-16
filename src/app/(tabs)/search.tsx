@@ -13,7 +13,7 @@ import {
 } from '@/features/search/use-search';
 import { relativeTime } from '@/shared/lib/relative-time';
 import { useThemeColor } from '@/shared/lib/use-theme-color';
-import { EmptyState, LoadingState, MediaBox, Screen } from '@/shared/ui';
+import { EmptyState, ErrorState, GridSkeleton, MediaBox, Screen } from '@/shared/ui';
 
 export default function SearchScreen() {
   const router = useRouter();
@@ -24,7 +24,7 @@ export default function SearchScreen() {
 
   const { data: tags = [] } = useTrendingTags();
   const { data: suggested = [] } = useSuggestedUsers();
-  const { data: explore = [], isPending } = useExplore();
+  const { data: explore = [], isPending, isError, refetch } = useExplore();
   const { data: foundUsers = [] } = useUserSearch(query);
   const { data: foundPosts = [] } = usePostSearch(query);
 
@@ -88,7 +88,9 @@ export default function SearchScreen() {
           }
         />
       ) : isPending ? (
-        <LoadingState />
+        <GridSkeleton />
+      ) : isError ? (
+        <ErrorState onRetry={refetch} />
       ) : (
         <FlashList
           data={explore}

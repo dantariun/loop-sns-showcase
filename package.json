@@ -56,10 +56,10 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "biome check src scripts",
+    "lint": "biome check src scripts test",
     "test": "jest",
     "typecheck": "tsc --noEmit",
-    "format": "biome check --write src scripts",
+    "format": "biome check --write src scripts test",
     "stats": "node scripts/stats.js --write"
   },
   "private": true

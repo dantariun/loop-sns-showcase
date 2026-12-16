@@ -1,0 +1,30 @@
+# 흐름 3 — 고객센터
+#
+# 공지 미읽음 표시가 상세를 보고 나면 사라지고, FAQ 는 눌러서 펼쳐진다.
+appId: host.exp.Exponent
+---
+- runFlow: 01-login.yaml
+
+# 프로필 → 설정 → 고객센터
+- tapOn:
+    id: '프로필'
+- tapOn:
+    id: '설정'
+- tapOn: '고객센터'
+- assertVisible: '공지사항'
+
+# 공지 — 맨 위 글을 열고 돌아온다
+- tapOn: '공지사항'
+- tapOn:
+    index: 0
+    text: '.*안내.*'
+- back
+- back
+
+# FAQ — 카테고리로 거르고 첫 질문을 펼친다
+- tapOn: '자주 묻는 질문'
+- tapOn: '신고'
+- tapOn:
+    index: 0
+    text: '.*신고한 게시물.*'
+- assertVisible: '.*24시간 이내에 운영팀이 검토.*'

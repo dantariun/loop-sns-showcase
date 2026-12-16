@@ -7,13 +7,13 @@ import { StatusTag } from '@/features/support/status-tag';
 import { useInquiries } from '@/features/support/use-support';
 import { dateLabel } from '@/shared/lib/relative-time';
 import { useThemeColor } from '@/shared/lib/use-theme-color';
-import { AppBar, EmptyState, LoadingState, Screen } from '@/shared/ui';
+import { AppBar, EmptyState, ErrorState, ListSkeleton, Screen } from '@/shared/ui';
 
 /** 1:1 문의 내역 */
 export default function InquiriesScreen() {
   const router = useRouter();
   const brandColor = useThemeColor('brand');
-  const { data, isPending } = useInquiries();
+  const { data, isPending, isError, refetch } = useInquiries();
 
   return (
     <Screen edges={['top', 'bottom']}>
@@ -35,7 +35,9 @@ export default function InquiriesScreen() {
       />
 
       {isPending ? (
-        <LoadingState />
+        <ListSkeleton avatar={false} />
+      ) : isError ? (
+        <ErrorState onRetry={refetch} />
       ) : (
         <FlashList
           data={data}

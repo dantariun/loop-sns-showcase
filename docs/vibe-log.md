@@ -17,6 +17,61 @@
 
 ---
 
+## 세션 8 — 품질 & 마무리 (Phase 9)
+
+**2026-12-16**
+
+### 지시
+
+> phase 9 개발 진행
+
+### 변경
+
+- **로딩 스켈레톤** — 공용 `Skeleton` 한 조각 위에 화면별 뼈대를 올렸다
+  (`feed-skeleton` · `profile-skeleton` · `chat-skeleton` + 공용 `GridSkeleton`·
+  `ListSkeleton`·`ArticleSkeleton`). 전 화면의 전체 로딩 스피너를 걷어냈고,
+  스피너는 댓글 답글 펼치기·버튼 대기 같은 **부분 로딩**에만 남겼다
+- **에러 경계** — 루트에 `ErrorBoundary` 를 두고 `QueryClientProvider` **안**에 넣었다.
+  다시 시도하면 쿼리 캐시를 비우고 다시 그린다
+- **재시도 경로** — 목록·상세 화면의 쿼리 실패에 `ErrorState` + "다시 시도" 를 연결
+- **통합 테스트 2종** — 로그인 → 글쓰기 → 피드 반영(4건), AuthGate 리다이렉트(5건).
+  실제 화면·훅·더미 저장소를 그대로 쓰고 라우터만 가짜로 둔다
+- **성능 측정** — `test/perf/long-list.test.tsx`. 게시물 1,000건에서 첫 화면 비용과
+  100쪽째 페이지 요청 비용을 시드·1쪽과 **배수로** 비교한다
+- **CI** — `.github/workflows/ci.yml`. PR 과 main 푸시에서 typecheck · lint · test
+- **E2E 시나리오** — `.maestro/` 3종 작성 (로그인 · 글쓰기 · 고객센터)
+- **아키텍처 다이어그램** — `docs/architecture.md` (Mermaid 4장: 레이어 · 데이터 흐름 ·
+  교체 지점 · 테스트 범위)
+- **EAS 빌드 프로필** — `eas.json` (development · preview · production)
+- 린트·포맷·산출물 집계 범위를 `test/` 까지 넓혔다
+
+### 에이전트가 잡아낸 것
+
+- **격자 스켈레톤이 통째로 사라졌다.** `flex-wrap` + 퍼센트 폭으로 접은 칸이 너비를
+  못 잡아, 프로필 로딩 화면에서 사진 격자 자리가 빈 채로 남았다. 시뮬레이터 스크린샷을
+  보고 발견해 줄 단위(3칸씩)로 다시 쌓았다 — 실제 격자도 `numColumns=3` 이라 모양도 더 맞다
+- **jest 설정 다섯 군데.** `standard-navigation` 의 ESM, lucide 의 `.mjs`,
+  `global.css` 가 JS 로 파싱되던 문제(매퍼 **순서**가 규칙이었다), Reanimated 공식 mock 이
+  이 버전에서 터지는 문제, `expo-secure-store` 네이티브 모듈 — 하나씩 막고 나서야
+  화면을 테스트에 올릴 수 있었다
+- **RNTL 14.1 의 `render` 와 `fireEvent` 는 둘 다 async.** 기다리지 않으면
+  "`render` function has not been called" 로 터진다
+- **expo-router 의 `renderRouter` 는 가짜 타이머를 켠다.** 그러면 Pressable 의 터치
+  상태 기계가 끝나지 않아 **누르기가 아예 발생하지 않는다.** 라우터 단위 테스트를
+  포기하고 화면 단위로 내려온 이유다
+
+### 검증
+
+- `npx tsc --noEmit` 통과 · `npm run lint` 통과(121개 파일) · `npm test` 154개 전부 통과
+- 성능 측정 실측: 첫 화면 시드 265ms vs 1,000건 260ms, 페이지 요청 1쪽 1ms vs 100쪽 0ms
+- 시뮬레이터(iPhone 17): 피드·프로필 스켈레톤이 실제 화면 모양대로 뜨는 것,
+  저장소를 일부러 실패시켜 "불러오지 못했습니다 → 다시 시도 → 복구" 흐름,
+  렌더 중 예외를 `ErrorBoundary` 가 받아 대체 화면을 보여 주는 것까지 눈으로 확인
+- **`.maestro/` 시나리오는 실행하지 않았다** — Maestro CLI 가 이 환경에 없다.
+  돌려보지 않은 것을 통과로 적지 않는다
+
+---
+
 ## 세션 7 — 고객센터 & 설정 (Phase 8)
 
 **2026-12-14**

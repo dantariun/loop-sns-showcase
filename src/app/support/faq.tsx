@@ -4,7 +4,7 @@ import type { FaqCategory } from '@/entities';
 import { FaqFilter } from '@/features/support/faq-filter';
 import { FaqRow } from '@/features/support/faq-row';
 import { useFaqs } from '@/features/support/use-support';
-import { AppBar, EmptyState, LoadingState, Screen } from '@/shared/ui';
+import { AppBar, EmptyState, ErrorState, ListSkeleton, Screen } from '@/shared/ui';
 
 /**
  * 자주 묻는 질문.
@@ -14,7 +14,7 @@ import { AppBar, EmptyState, LoadingState, Screen } from '@/shared/ui';
  */
 export default function FaqScreen() {
   const [category, setCategory] = useState<FaqCategory | null>(null);
-  const { data, isPending } = useFaqs(category);
+  const { data, isPending, isError, refetch } = useFaqs(category);
 
   return (
     <Screen edges={['top', 'bottom']}>
@@ -23,7 +23,9 @@ export default function FaqScreen() {
       <FaqFilter value={category} onChange={setCategory} />
 
       {isPending ? (
-        <LoadingState />
+        <ListSkeleton avatar={false} rows={8} />
+      ) : isError ? (
+        <ErrorState onRetry={refetch} />
       ) : (
         <FlashList
           data={data}

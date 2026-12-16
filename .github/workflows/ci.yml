@@ -1,0 +1,41 @@
+name: CI
+
+# PR 과 main 푸시에서만 돈다. 포트폴리오 저장소라 야간 빌드 같은 건 두지 않는다 —
+# 돌지 않는 워크플로는 초록 배지만 남기고 아무것도 지켜 주지 않는다.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# 같은 브랜치에 연달아 푸시하면 앞 실행을 취소한다
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: 타입·린트·테스트
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # package-lock.json 그대로 설치한다 — CI 가 로컬과 다른 버전을 끌어오면
+      # "내 컴퓨터에서는 됐는데" 가 생긴다
+      - run: npm ci
+
+      - name: 타입 검사
+        run: npm run typecheck
+
+      - name: 린트·포맷
+        run: npm run lint
+
+      # 산출물 수치(README)가 코드와 어긋나면 테스트가 실패한다 — stats.test.js
+      - name: 테스트
+        run: npm test -- --ci

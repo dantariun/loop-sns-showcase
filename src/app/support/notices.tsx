@@ -4,7 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useNotices } from '@/features/support/use-support';
 import { cn } from '@/shared/lib/cn';
 import { dateLabel } from '@/shared/lib/relative-time';
-import { AppBar, EmptyState, LoadingState, Screen } from '@/shared/ui';
+import { AppBar, EmptyState, ErrorState, ListSkeleton, Screen } from '@/shared/ui';
 
 /**
  * 공지사항 목록.
@@ -15,14 +15,16 @@ import { AppBar, EmptyState, LoadingState, Screen } from '@/shared/ui';
  */
 export default function NoticesScreen() {
   const router = useRouter();
-  const { data, isPending } = useNotices();
+  const { data, isPending, isError, refetch } = useNotices();
 
   return (
     <Screen edges={['top', 'bottom']}>
       <AppBar showBack title="공지사항" />
 
       {isPending ? (
-        <LoadingState />
+        <ListSkeleton avatar={false} />
+      ) : isError ? (
+        <ErrorState onRetry={refetch} />
       ) : (
         <FlashList
           data={data}

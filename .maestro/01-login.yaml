@@ -1,0 +1,16 @@
+# 흐름 1 — 로그인
+#
+# 앱에 들어오는 기본 경로. 데모 계정 카드를 눌러 채우고 로그인하면 피드가 떠야 한다.
+appId: host.exp.Exponent
+---
+- openLink: exp://127.0.0.1:8081
+- assertVisible: 'Loop'
+
+- tapOn: '눌러서 채우기'
+- assertVisible: '010-1234-5678'
+
+- tapOn: '로그인'
+
+# 피드 상단의 탭 — 여기까지 오면 인증을 통과한 것이다
+- assertVisible: '팔로잉'
+- assertVisible: '추천'

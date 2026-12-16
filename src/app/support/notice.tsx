@@ -3,14 +3,14 @@ import { useEffect } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useMarkNoticeRead, useNotice } from '@/features/support/use-support';
 import { dateLabel } from '@/shared/lib/relative-time';
-import { AppBar, EmptyState, LoadingState, Screen } from '@/shared/ui';
+import { AppBar, ArticleSkeleton, EmptyState, ErrorState, Screen } from '@/shared/ui';
 
 /** 공지 상세 — 들어온 순간 읽음 처리한다 */
 export default function NoticeDetailScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const noticeId = id ?? '';
 
-  const { data: notice, isPending } = useNotice(noticeId);
+  const { data: notice, isPending, isError, refetch } = useNotice(noticeId);
   const markRead = useMarkNoticeRead();
 
   // 목록에서 눌러 들어온 그 건만 읽음 처리한다. 활동 화면에서 "진입 즉시 전부 읽음" 이
@@ -26,7 +26,9 @@ export default function NoticeDetailScreen() {
       <AppBar showBack title="공지사항" />
 
       {isPending ? (
-        <LoadingState />
+        <ArticleSkeleton />
+      ) : isError ? (
+        <ErrorState onRetry={refetch} />
       ) : !notice ? (
         <EmptyState title="공지를 찾을 수 없습니다" />
       ) : (

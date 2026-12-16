@@ -4,7 +4,7 @@ import { FAQ_CATEGORY_LABEL, isAnswered } from '@/entities';
 import { StatusTag } from '@/features/support/status-tag';
 import { useInquiry } from '@/features/support/use-support';
 import { dateLabel } from '@/shared/lib/relative-time';
-import { AppBar, EmptyState, LoadingState, Screen } from '@/shared/ui';
+import { AppBar, ArticleSkeleton, EmptyState, ErrorState, Screen } from '@/shared/ui';
 
 /**
  * 문의 상세 — 내가 보낸 글과 운영팀 답변을 위아래로 둔다.
@@ -14,14 +14,16 @@ import { AppBar, EmptyState, LoadingState, Screen } from '@/shared/ui';
  */
 export default function InquiryDetailScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { data: inquiry, isPending } = useInquiry(id ?? '');
+  const { data: inquiry, isPending, isError, refetch } = useInquiry(id ?? '');
 
   return (
     <Screen edges={['top', 'bottom']}>
       <AppBar showBack title="문의 내역" />
 
       {isPending ? (
-        <LoadingState />
+        <ArticleSkeleton />
+      ) : isError ? (
+        <ErrorState onRetry={refetch} />
       ) : !inquiry ? (
         <EmptyState title="문의를 찾을 수 없습니다" />
       ) : (

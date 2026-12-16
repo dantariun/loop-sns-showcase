@@ -9,11 +9,12 @@ import {
   AppBar,
   Avatar,
   EmptyState,
+  ErrorState,
   FollowButton,
-  LoadingState,
   MediaBox,
   Screen,
 } from '@/shared/ui';
+import { ProfileSkeleton } from './profile-skeleton';
 import { useToggleFollow, useUser } from './use-users';
 
 type Tab = 'posts' | 'saved';
@@ -23,7 +24,7 @@ export function ProfileView({ userId, showBack = false }: { userId: string; show
   const router = useRouter();
   const [tab, setTab] = useState<Tab>('posts');
 
-  const { data: user, isPending } = useUser(userId);
+  const { data: user, isPending, isError, refetch } = useUser(userId);
   const { data: posts = [] } = usePostsBy(userId);
   const { data: saved = [] } = useBookmarks();
   const toggleFollow = useToggleFollow();
@@ -34,7 +35,17 @@ export function ProfileView({ userId, showBack = false }: { userId: string; show
   if (isPending) {
     return (
       <Screen>
-        <LoadingState />
+        <AppBar showBack={showBack} title="프로필" />
+        <ProfileSkeleton />
+      </Screen>
+    );
+  }
+
+  if (isError) {
+    return (
+      <Screen>
+        <AppBar showBack={showBack} title="프로필" />
+        <ErrorState onRetry={refetch} />
       </Screen>
     );
   }

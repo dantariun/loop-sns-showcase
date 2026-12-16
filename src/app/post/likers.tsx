@@ -2,7 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { FlatList } from 'react-native';
 import { useLikers } from '@/features/feed/use-feed';
 import { UserRow } from '@/features/profile/user-row';
-import { AppBar, EmptyState, ErrorState, LoadingState, Screen } from '@/shared/ui';
+import { AppBar, EmptyState, ErrorState, ListSkeleton, Screen } from '@/shared/ui';
 
 /**
  * 좋아요한 사람 목록.
@@ -19,7 +19,7 @@ export default function LikersScreen() {
       <AppBar showBack title="좋아요" />
 
       {isPending ? (
-        <LoadingState />
+        <ListSkeleton />
       ) : isError ? (
         <ErrorState onRetry={refetch} />
       ) : (

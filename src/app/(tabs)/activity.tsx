@@ -16,12 +16,20 @@ import {
 } from '@/features/activity/use-notifications';
 import { cn } from '@/shared/lib/cn';
 import { relativeTime } from '@/shared/lib/relative-time';
-import { AppBar, Avatar, EmptyState, LoadingState, MediaBox, Screen } from '@/shared/ui';
+import {
+  AppBar,
+  Avatar,
+  EmptyState,
+  ErrorState,
+  ListSkeleton,
+  MediaBox,
+  Screen,
+} from '@/shared/ui';
 
 export default function ActivityScreen() {
   const [tab, setTab] = useState<ActivityTab>('ALL');
 
-  const { data, isPending } = useNotifications();
+  const { data, isPending, isError, refetch } = useNotifications();
   const markAllRead = useMarkAllRead();
 
   const list = useMemo(() => data ?? [], [data]);
@@ -49,7 +57,9 @@ export default function ActivityScreen() {
       <ActivityTabs current={tab} unread={unread} onSelect={setTab} />
 
       {isPending ? (
-        <LoadingState />
+        <ListSkeleton />
+      ) : isError ? (
+        <ErrorState onRetry={refetch} />
       ) : (
         <FlashList
           data={visible}

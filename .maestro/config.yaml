@@ -1,0 +1,7 @@
+# Maestro 공통 설정
+#
+# 이 앱은 Expo Go 위에서 돈다. 그래서 appId 는 앱이 아니라 Expo Go 이고,
+# 각 흐름은 exp:// 링크로 앱을 연다. 독립 빌드(EAS development 프로파일)를
+# 쓰게 되면 appId 를 그 번들 id 로 바꾸고 openLink 줄을 지우면 된다.
+flows:
+  - '*.yaml'

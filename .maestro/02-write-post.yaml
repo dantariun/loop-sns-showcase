@@ -1,0 +1,31 @@
+# 흐름 2 — 글쓰기 3단계와 피드 반영
+#
+# 사진 선택 → 미리보기 → 본문 작성 → 등록. 등록한 글이 피드 맨 앞에 보여야 한다.
+appId: host.exp.Exponent
+---
+- runFlow: 01-login.yaml
+
+# 가운데 탭은 탭이 아니라 모달을 연다
+- tapOn:
+    id: '글쓰기'
+- assertVisible: '새 게시물'
+
+# 1단계 — 첫 번째 사진 타일
+- tapOn:
+    point: '18%,28%'
+- tapOn: '다음'
+
+# 2단계 — 미리보기
+- assertVisible: '미리보기'
+- tapOn: '다음'
+
+# 3단계 — 본문
+- tapOn:
+    hint: '무슨 일이 있었나요? #태그 로 분류할 수 있어요'
+- inputText: 'Maestro 로 올린 글'
+- hideKeyboard
+- tapOn: '등록'
+
+# 피드로 돌아와 방금 쓴 글이 보인다
+- assertVisible: '팔로잉'
+- assertVisible: 'Maestro 로 올린 글'

@@ -12,10 +12,11 @@ import {
 } from 'react-native';
 import type { Comment } from '@/entities';
 import { CommentRow } from '@/features/feed/comment-row';
+import { PostDetailSkeleton } from '@/features/feed/feed-skeleton';
 import { PostCard } from '@/features/feed/post-card';
 import { useAddComment, useComments, useEditComment, usePost } from '@/features/feed/use-feed';
 import { useThemeColor } from '@/shared/lib/use-theme-color';
-import { AppBar, EmptyState, LoadingState, Screen } from '@/shared/ui';
+import { AppBar, EmptyState, ErrorState, Screen } from '@/shared/ui';
 
 /** 입력창이 무엇을 하고 있는지 — 새 댓글 · 답글 · 수정 */
 type Composing =
@@ -29,7 +30,7 @@ export default function PostDetailScreen() {
   const [composing, setComposing] = useState<Composing>({ mode: 'comment' });
   const inputRef = useRef<TextInput>(null);
 
-  const { data: post, isPending } = usePost(id);
+  const { data: post, isPending, isError, refetch } = usePost(id);
   const { data: comments = [] } = useComments(id);
   const addComment = useAddComment(id);
   const editComment = useEditComment(id);
@@ -77,7 +78,16 @@ export default function PostDetailScreen() {
     return (
       <Screen>
         <AppBar showBack title="게시물" />
-        <LoadingState />
+        <PostDetailSkeleton />
+      </Screen>
+    );
+  }
+
+  if (isError) {
+    return (
+      <Screen>
+        <AppBar showBack title="게시물" />
+        <ErrorState onRetry={refetch} />
       </Screen>
     );
   }
